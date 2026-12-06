@@ -1,0 +1,7 @@
+bank,passes,n,af_acc,n_reasoned,n_transport,harness_af_acc,diff,within_tolerance
+recheck_v2,1,96,0.0312,0,0,0.0208,0.0105,True
+recon,1,170,0.0471,0,0,0.05,-0.0029,True
+sudoku,1,119,0.3277,0,0,0.3277,0.0,True
+recheck_v2,3,96,0.1875,6,0,0.1927,-0.0052,True
+recon,3,170,0.1412,0,0,0.1559,-0.0147,True
+sudoku,3,119,0.3613,0,0,0.3824,-0.0211,True
