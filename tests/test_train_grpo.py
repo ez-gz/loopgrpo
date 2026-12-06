@@ -103,6 +103,14 @@ def test_zero_reward_reports_no_signal():
     assert r.history[-1]["no_signal"] == 1.0
 
 
+def test_coin_reward_depends_only_on_the_tokens_and_gives_signal():
+    _, kw = reward_inputs([enc(f" {n}", 0) for n in range(16)])
+    r = T.Reward(FakeTok(), M, passes=None, override="coin")
+    first = r(**kw)
+    assert set(first) == {0.0, 1.0} and r(**kw) == first
+    assert r.history[-1]["no_signal"] == 0.0
+
+
 def test_overrides_keep_types():
     cfg = {"grpo": {"learning_rate": 1.0e-5, "max_steps": 200}, "model": {"passes": None}}
     T.apply_overrides(cfg, ["grpo.learning_rate=5e-5", "grpo.max_steps=50", "model.passes=3"])
@@ -110,3 +118,39 @@ def test_overrides_keep_types():
     for bad in ("grpo.learning_rate=fast", "grpo.max_steps=1.5", "grpo.nope=1"):
         with pytest.raises(SystemExit):
             T.apply_overrides(cfg, [bad])
+
+
+def test_pass_count_is_set_on_the_looped_config_and_refused_on_a_dense_one():
+    transformers = pytest.importorskip("transformers")
+    looped = transformers.Inkling2LoopConfig()
+    assert looped.get_text_config().loop_num_passes == 3  # the checkpoint's default
+    for n in (1, 5):
+        T.set_passes(looped, n)
+        assert looped.text_config.loop_num_passes == n
+    T.set_passes(looped, None)  # nothing asked for: left alone
+    assert looped.text_config.loop_num_passes == 5
+    dense = transformers.Qwen3Config() if hasattr(transformers, "Qwen3Config") else transformers.GPT2Config()
+    T.set_passes(dense, None)
+    with pytest.raises(SystemExit):
+        T.set_passes(dense, 3)
+
+
+def test_model_class_for_looped_and_dense_configs():
+    transformers = pytest.importorskip("transformers")
+    looped = transformers.Inkling2LoopConfig(architectures=["Inkling2LoopForConditionalGeneration"])
+    assert T.model_class(looped) is transformers.Inkling2LoopForConditionalGeneration
+    assert T.model_class(transformers.GPT2Config()) is transformers.AutoModelForCausalLM
+
+
+def test_lora_config_carries_expert_parameters():
+    pytest.importorskip("peft")
+    base = {"r": 16, "alpha": 32, "dropout": 0.0, "target_modules": "all-linear"}
+    assert not T.lora_config(base).target_parameters
+    cfg = T.load_config(CFG.parent / "phase4_draft.yaml")["lora"]
+    lora = T.lora_config(cfg)
+    assert lora.target_parameters == ["experts.gate_up_proj", "experts.down_proj"]
+    import re
+    pattern = lora.target_modules
+    assert re.fullmatch(pattern, "model.language_model.layers.7.self_attn.q_proj.linear")
+    assert not re.fullmatch(pattern, "model.vision_tower.layers.7.self_attn.q_proj.linear")
+    assert not re.fullmatch(pattern, "model.language_model.layers.7.self_attn.sink_proj")

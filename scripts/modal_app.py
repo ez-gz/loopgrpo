@@ -26,7 +26,7 @@ Knobs, read from the environment when the app is launched:
     LOOPGRPO_GPU          RTX-PRO-6000   any name on modal.com/docs/guide/gpu
     LOOPGRPO_TIMEOUT_MIN  60             a job is killed at this age: the spend cap for one job
     LOOPGRPO_CPU          4              physical cores
-    LOOPGRPO_MEM_GIB      64             the checkpoint is unpacked to BF16 at load (about 52 GB)
+    LOOPGRPO_MEM_GIB      80             the checkpoint is unpacked to BF16 in RAM at load (about 50 GiB)
 
 Safety rails: the image holds only files git tracks; a job refuses to start
 from uncommitted code (its run card would name the wrong commit) unless
@@ -51,7 +51,7 @@ from loopgrpo.pins import pins
 GPU = os.environ.get("LOOPGRPO_GPU", "RTX-PRO-6000")
 TIMEOUT_MIN = int(os.environ.get("LOOPGRPO_TIMEOUT_MIN", "60"))
 CPU = float(os.environ.get("LOOPGRPO_CPU", "4"))
-MEM_GIB = int(os.environ.get("LOOPGRPO_MEM_GIB", "64"))
+MEM_GIB = int(os.environ.get("LOOPGRPO_MEM_GIB", "80"))
 SHAPE = {"gpu": GPU, "cpu": CPU, "mem_gib": MEM_GIB}
 TRACK = bool(os.environ.get("WANDB_API_KEY"))
 

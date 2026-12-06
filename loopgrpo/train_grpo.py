@@ -15,6 +15,8 @@ Two things here work around how TRL handles prompts:
 import argparse
 import hashlib
 import json
+import math
+import os
 import random
 from collections import defaultdict
 from dataclasses import dataclass
@@ -152,12 +154,14 @@ class Reward:
     """TRL reward function: 1.0 for a correct answer block, else 0.0.
 
     Also traces every rollout to Weave and logs the per-step behaviour rates.
-    `override` hard-wires the reward, for the zero-reward sanity check.
+    `override` replaces the reward: a number hard-wires it (the zero-reward
+    sanity check), and "coin" flips a coin on each completion's tokens, which
+    gives a model that cannot answer a non-zero update to exercise.
     """
     __name__ = "correct"
 
-    def __init__(self, tok, markers: Markers, passes: int | None, override: float | None = None,
-                 run: str = ""):
+    def __init__(self, tok, markers: Markers, passes: int | None,
+                 override: float | str | None = None, run: str = ""):
         # A dense model makes one pass.
         self.tok, self.m, self.passes, self.override = tok, markers, passes or 1, override
         self.run = run
@@ -178,7 +182,9 @@ class Reward:
             tracing.rollout(run=self.run, item_id=item_id[i], bank=bank[i], rung=rung[i], passes=self.passes,
                             prompt=prompts[i], completion=r["completion"],
                             answer_text=r["answer_text"], item=json.loads(item[i]))
-            if self.override is not None:
+            if self.override == "coin":
+                r["reward"] = float(hashlib.sha256(bytes(str(list(map(int, ids))), "ascii")).digest()[0] & 1)
+            elif self.override is not None:
                 r["reward"] = self.override
             rows.append(r)
         s = metrics.summarize(rows)
@@ -279,6 +285,88 @@ def evaluate(model, tok, rows: list[dict], m: Markers, *, max_new_tokens: int,
     return res
 
 
+def set_passes(config, passes: int | None) -> None:
+    """Set the looped model's pass count on its config, before the model is built.
+
+    The count has to be set on the config object: passing
+    `text_config={"loop_num_passes": n}` to `from_pretrained` is accepted and
+    then ignored (Transformers 5.26), which leaves every run at the
+    checkpoint's default of 3 passes with no error."""
+    if passes is None:
+        return
+    text = config.get_text_config()
+    if not hasattr(text, "loop_num_passes"):
+        raise SystemExit(f"model.passes is {passes}, but {type(config).__name__} has no "
+                         "loop_num_passes: set model.passes to null for a dense model")
+    text.loop_num_passes = passes
+
+
+def model_class(config):
+    """`AutoModelForCausalLM` where it knows the config. The looped checkpoint
+    is a multimodal class it does not map, so that one is taken by name."""
+    import transformers
+    from transformers.models.auto.modeling_auto import MODEL_FOR_CAUSAL_LM_MAPPING_NAMES
+
+    if config.model_type in MODEL_FOR_CAUSAL_LM_MAPPING_NAMES:
+        return transformers.AutoModelForCausalLM
+    return getattr(transformers, config.architectures[0])
+
+
+def dense_gib(config, dtype) -> float:
+    """What a looped model takes once its routed experts are loaded dense: the
+    experts, plus 4 GiB for everything else. 0 for a model without experts."""
+    t = config.get_text_config()
+    n = 3 * math.prod(getattr(t, k, 0) for k in ("num_hidden_layers", "n_routed_experts",
+                                                  "hidden_size", "moe_intermediate_size"))
+    return n * dtype.itemsize / 2**30 + 4 if n else 0.0
+
+
+def device_gib(device: str | None) -> float:
+    """Memory of the device the weights end up on: the GPU for cuda, else this machine's RAM."""
+    import torch
+    if device == "cuda" and torch.cuda.is_available():
+        return torch.cuda.get_device_properties(0).total_memory / 2**30
+    return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2**30
+
+
+def load_model(mc: dict):
+    """The model named by the config's `model` block, at its pass count."""
+    import torch
+    from transformers import AutoConfig
+
+    config = AutoConfig.from_pretrained(mc["id"], revision=mc.get("revision"))
+    set_passes(config, mc.get("passes"))
+    dtype = getattr(torch, mc.get("dtype", "float32"))
+    if mc.get("experts", "dense") == "packed":  # 20 GB instead of 53: see packed_experts.py
+        from . import packed_experts
+        model = packed_experts.load(mc, config, model_class(config))
+    else:
+        # The checkpoint is 20 GB on disk and 53 GB loaded: refuse before the
+        # download, not when a shared machine starts to swap.
+        need, have = dense_gib(config, dtype), device_gib(mc.get("device"))
+        if need > 0.7 * have:
+            raise SystemExit(f"{mc['id']} takes about {need:.0f} GiB loaded dense and this device "
+                             f"has {have:.0f} GiB: use a larger GPU, or model.experts=packed "
+                             "(inference only)")
+        model = model_class(config).from_pretrained(
+            mc["id"], revision=mc.get("revision"), config=config, dtype=dtype)
+    got = getattr(model.config.get_text_config(), "loop_num_passes", None)
+    if mc.get("passes") is not None and got != mc["passes"]:
+        raise SystemExit(f"model loaded at {got} passes, config asked for {mc['passes']}")
+    return model
+
+
+def lora_config(lc: dict):
+    """`target_modules` is a list of names, "all-linear", or one regex matched
+    against full module names. `target_parameters` names bare parameters (the
+    looped model's expert tensors are not Linear layers)."""
+    import peft
+
+    extra = {"target_parameters": lc["target_parameters"]} if lc.get("target_parameters") else {}
+    return peft.LoraConfig(r=lc["r"], lora_alpha=lc["alpha"], lora_dropout=lc["dropout"],
+                           target_modules=lc["target_modules"], task_type="CAUSAL_LM", **extra)
+
+
 def _grpo_args(cfg: dict, out: Path, track: bool) -> dict:
     """One optimizer step covers `prompts_per_step` prompts. Generation and the
     backward pass run in smaller pieces (`prompts_per_generation`,
@@ -311,7 +399,7 @@ def train(args) -> None:
     import transformers
     import trl
     from datasets import Dataset
-    from transformers import AutoModelForCausalLM, AutoTokenizer, TrainerCallback
+    from transformers import AutoTokenizer, TrainerCallback
 
     cfg = load_config(args.config)
     if args.max_steps:
@@ -321,8 +409,9 @@ def train(args) -> None:
     apply_overrides(cfg, args.set or [])
     if args.name:
         cfg["name"] = args.name
-    track = not (args.no_track or args.zero_reward)
+    track = not (args.no_track or args.zero_reward or args.coin_reward)
     name = cfg["name"] + ("_zero_reward" if args.zero_reward else "")
+    override = 0.0 if args.zero_reward else "coin" if args.coin_reward else None
     out = Path(args.out) if args.out else Path("runs") / name
     out.mkdir(parents=True, exist_ok=True)
 
@@ -332,11 +421,7 @@ def train(args) -> None:
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
     m = find_markers(tok)
-    load_kwargs = {"dtype": getattr(torch, mc.get("dtype", "float32"))}
-    if passes is not None:
-        load_kwargs["text_config"] = {"loop_num_passes": passes}
-    model = AutoModelForCausalLM.from_pretrained(mc["id"], revision=mc.get("revision"),
-                                                 **load_kwargs)
+    model = load_model(mc)
     model.generation_config.eos_token_id = list(m.cut_ids)
 
     tk = cfg.get("chat_template_kwargs") or {}
@@ -349,8 +434,16 @@ def train(args) -> None:
     held = to_rows(held_recs, tok, tk)
     print(f"{len(rows)} training items, {len(held)} held-out; markers {m.cut}", flush=True)
 
+    # Expert LoRA rebuilds each expert stack once per layer call under grouped_mm,
+    # but once per routed expert under eager, which the library falls back to
+    # silently: measured 8x slower at 32 experts (scripts/bench_expert_lora.py).
+    impl = getattr(model.config.get_text_config(), "_experts_implementation", None)
+    print(f"experts implementation: {impl}", flush=True)
+    if impl == "eager" and cfg["lora"].get("target_parameters"):
+        print("WARNING: expert LoRA on the eager experts path: expect a much slower step", flush=True)
     card = {**cfg, "model_commit": getattr(model.config, "_commit_hash", None),
-            "zero_reward": args.zero_reward,
+            "experts_implementation": impl,
+            "zero_reward": args.zero_reward, "coin_reward": args.coin_reward,
             "versions": {"torch": torch.__version__, "transformers": transformers.__version__,
                          "trl": trl.__version__, "peft": peft.__version__}}
     runcard.write(out / "runcard.json", kind="grpo", passes=passes, seed=cfg["seed"],
@@ -361,7 +454,7 @@ def train(args) -> None:
         os.environ.setdefault("WANDB_PROJECT", cfg["tracking"]["wandb_project"])
         tracing.init(cfg["tracking"]["weave_project"])
 
-    reward = Reward(tok, m, passes, override=0.0 if args.zero_reward else None, run=name)
+    reward = Reward(tok, m, passes, override=override, run=name)
     ev = cfg["eval"]
     evals_path = out / "heldout.jsonl"
     evals_path.write_text("")
@@ -395,14 +488,11 @@ def train(args) -> None:
         def on_train_end(self, args, state, control, model=None, **kw):
             self.run(model, state.global_step)
 
-    lc = cfg["lora"]
     trainer = trl.GRPOTrainer(
         model=model, processing_class=tok, reward_funcs=[reward],
         args=trl.GRPOConfig(**_grpo_args(cfg, out, track)),
         train_dataset=Dataset.from_list(rows),
-        peft_config=peft.LoraConfig(r=lc["r"], lora_alpha=lc["alpha"],
-                                    lora_dropout=lc["dropout"],
-                                    target_modules=lc["target_modules"], task_type="CAUSAL_LM"),
+        peft_config=lora_config(cfg["lora"]),
         callbacks=[Heldout()])
     if trainer.model.device.type != cfg["model"]["device"]:
         raise SystemExit(f"model is on {trainer.model.device.type}, config says "
@@ -416,11 +506,12 @@ def train(args) -> None:
     trainer.train()
     after = trainable()
     change = max(float((after[n] - before[n]).abs().max()) for n in before)
+    finite = all(bool(torch.isfinite(p).all()) for p in after.values())
 
     evals = [json.loads(line) for line in evals_path.read_text().splitlines()]
     hist = reward.history
     summary = {"name": name, "steps": trainer.state.global_step,
-               "max_weight_change": change,
+               "max_weight_change": change, "weights_finite": finite,
                "no_signal_mean": sum(h["no_signal"] for h in hist) / len(hist),
                "train_reward_first10": sum(h["accuracy"] for h in hist[:10]) / len(hist[:10]),
                "train_reward_last10": sum(h["accuracy"] for h in hist[-10:]) / len(hist[-10:]),
@@ -433,6 +524,8 @@ def train(args) -> None:
         summary["passed"] = summary["no_signal_mean"] == 1.0 and change == 0.0
     else:
         trainer.model.save_pretrained(str(out / "adapter"))
+    if args.coin_reward:
+        summary["passed"] = change > 0.0 and finite
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2))
 
@@ -448,6 +541,9 @@ def main() -> None:
     p.add_argument("--name", help="override the run name (and default run directory)")
     p.add_argument("--zero-reward", action="store_true",
                    help="sanity check: hard-wire the reward to 0; nothing may change")
+    p.add_argument("--coin-reward", action="store_true",
+                   help="smoke test: reward each completion by a coin flip on its tokens, so a "
+                        "model that cannot answer still gets a non-zero update; not tracked")
     p.add_argument("--no-track", action="store_true", help="no W&B and no Weave")
     p.add_argument("--heldout-limit", type=int, help="held-out items to score, for a smoke run")
     train(p.parse_args())

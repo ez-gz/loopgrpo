@@ -66,7 +66,14 @@ lora:
   r: 16
   alpha: 32
   dropout: 0.0
-  target_modules: all-linear # Phase 3 narrows this to attention and routed experts
+  # Attention and routed experts, as the plan asks. Checked on a tiny
+  # random-weight copy of the model (results/phase3_prep.md): the attention
+  # projections are wrapper modules, so the Linear inside is named by a
+  # full-name regex (bare `q_proj` is rejected, and `all-linear` would also wrap
+  # the 141 Linear layers of the unused vision tower); the experts are 3-D
+  # parameter tensors, which `all-linear` skips.
+  target_modules: '.*language_model\.layers\.\d+\.self_attn\.(q|k|v|o)_proj\.linear'
+  target_parameters: [experts.gate_up_proj, experts.down_proj]
 eval:
   every_steps: 50
   batch_size: 4
