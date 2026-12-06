@@ -101,7 +101,10 @@ def build(runs: dict, weave: dict | None, phase4: Path) -> tuple[str, bool]:
     rows = {n: run_row(n, r) for n, r in runs.items()}
     full = {n: r for n, r in rows.items()
             if not r["zero_reward"] and not n.startswith(("p2_", "p4_")) and r["steps"] >= 100}
-    best = max(full.values(), key=lambda r: r["heldout_rise"], default=None)
+    # The gate is judged on the run whose rollouts were checked in Weave (the
+    # plan's own settings), not on whichever arm happened to score highest.
+    best = full.get((weave or {}).get("run")) or max(
+        full.values(), key=lambda r: r["heldout_rise"], default=None)
     rise_ok = bool(best and best["heldout_rise"] >= MIN_RISE)
     rise_detail = "no full-length run" if not best else (
         f"`{best['run']}`: {_pct(best['heldout_base'])} to {_pct(best['heldout_final'])} "
