@@ -17,18 +17,8 @@ if [ "$have" != "$NOCOT_BENCH_SHA" ]; then
   exit 1
 fi
 
-# The sealed banks ship in a password-protected archive. The password is public
-# (harness README); it only keeps items out of web crawls. The unpacked files
-# are gitignored inside the submodule and must never be copied into this repo.
-if [ ! -d "$NB/data/ncri" ]; then
-  (cd "$NB" && shasum -a 256 -c data/NOCOT_DATA_ZIP.sha256 \
-    && unzip -q -o -P lantern-orchard-pebble data/nocot_data.zip)
-fi
-
-# The harness's own patch: NOCOT_API points nocot.run at a local server.
-if ! git -C "$NB" apply --reverse --check varloop/run_py.diff 2>/dev/null; then
-  git -C "$NB" apply varloop/run_py.diff
-fi
+# Sealed banks unpacked, the harness's own patch applied.
+scripts/unpack_bench.sh
 
 uv sync
 
