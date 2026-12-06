@@ -7,6 +7,16 @@ dependencies = ["jinja2>=3.1", "pyyaml>=6"]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8"]
+train = [
+    "accelerate>=1",
+    "datasets>=3",
+    "peft>=0.14",
+    "torch>=2.4",
+    "transformers>=4.50",
+    "trl>=0.20",
+    "wandb>=0.19",
+    "weave>=0.51",
+]
 
 [build-system]
 requires = ["hatchling"]
