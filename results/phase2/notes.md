@@ -14,6 +14,14 @@ text with a training item. Held-out answers are greedy; training rollouts sample
   held-out sudoku number also moves by a few points between evals (42% to 55%); 100 items give a
   standard error near 5 points.
 
+## Learning rate
+
+Two more runs changed only the learning rate. At 5e-5 reward climbs sooner (50% by step 25) but
+ends where 1e-5 does (70.5% against 71.0%), with about five times the drift from the base model
+(2.6 nats per answer token against 0.56). At 2e-4 training is unstable: held-out reward peaks
+near 50%, then falls to 12%, below the base model, and 30% of answers stop parsing. The plan's
+1e-5 is the setting to carry forward.
+
 ## Caveats
 
 - **Where it ran.** The plan puts Phase 2 on the M1 Max. The trainer ran on the RTX 2080 box

@@ -19,6 +19,8 @@ The parity run changed `model.dtype` as well, which the gate does not allow. See
 | `p2_seed_b` | 1e-05 | 1 | 0.0% | 0.0% | +0.0 | 0.0% | 0.0013 | 9.4% | 9.4% | 50.0% | 5.5 |
 | `p4_parity_fp16` | 1e-05 | 3 | 18.8% | 18.8% | +0.0 | 18.8% | 0.0225 | 7.5% | 11.2% | 62.5% | 4.81 |
 | `phase2_small` | 1e-05 | 200 | 13.0% | 71.0% | +58.0 | 71.3% | 0.5570 | 6.2% | 71.2% | 76.1% | 6.36 |
+| `phase2_small_lr2e-4` | 0.0002 | 200 | 13.0% | 12.0% | -1.0 | 13.2% | 0.6418 | 5.0% | 10.0% | 89.2% | 6.36 |
+| `phase2_small_lr5e-5` | 5e-05 | 200 | 13.0% | 70.5% | +57.5 | 67.8% | 2.6311 | 7.5% | 76.2% | 76.2% | 6.38 |
 | `phase2_small_zero_reward` (zero reward) | 1e-05 | 10 | 6.2% | 6.2% | +0.0 | 6.2% | 0.0000 | 0.0% | 0.0% | 100.0% | 6.37 |
 
 ## Held-out reward by step
@@ -37,6 +39,34 @@ The parity run changed `model.dtype` as well, which the gate does not allow. See
 | 175 | 69.5% | 93.0% | 46.0% | 0.5347 | 44.0% |
 | 200 | 71.0% | 93.0% | 49.0% | 0.5570 | 44.0% |
 
+`phase2_small_lr2e-4`
+
+| Step | Reward | recheck_short | sudoku_4x4 | KL per token | Shot echo |
+|---|---|---|---|---|---|
+| 0 | 13.0% | 1.0% | 25.0% | 0.0000 | 60.5% |
+| 25 | 48.0% | 59.0% | 37.0% | 0.3395 | 50.0% |
+| 50 | 42.5% | 61.0% | 24.0% | 0.6383 | 40.5% |
+| 75 | 21.0% | 18.0% | 24.0% | 0.6412 | 40.0% |
+| 100 | 45.0% | 66.0% | 24.0% | 0.6499 | 40.0% |
+| 125 | 50.0% | 76.0% | 24.0% | 0.6368 | 40.0% |
+| 150 | 15.5% | 7.0% | 24.0% | 0.6379 | 40.0% |
+| 175 | 12.0% | 0.0% | 24.0% | 0.6380 | 40.0% |
+| 200 | 12.0% | 0.0% | 24.0% | 0.6418 | 40.0% |
+
+`phase2_small_lr5e-5`
+
+| Step | Reward | recheck_short | sudoku_4x4 | KL per token | Shot echo |
+|---|---|---|---|---|---|
+| 0 | 13.0% | 1.0% | 25.0% | 0.0000 | 60.5% |
+| 25 | 50.0% | 67.0% | 33.0% | 0.8797 | 35.0% |
+| 50 | 63.0% | 85.0% | 41.0% | 0.5599 | 44.5% |
+| 75 | 59.5% | 81.0% | 38.0% | 2.6905 | 43.5% |
+| 100 | 63.5% | 89.0% | 38.0% | 2.6404 | 46.0% |
+| 125 | 60.0% | 81.0% | 39.0% | 2.6767 | 46.5% |
+| 150 | 66.5% | 85.0% | 48.0% | 2.6175 | 47.5% |
+| 175 | 66.5% | 86.0% | 47.0% | 2.6600 | 45.5% |
+| 200 | 70.5% | 87.0% | 54.0% | 2.6311 | 47.5% |
+
 ## What the model learned
 
 Held-out items are 200 freshly generated problems (100 a task), none of which shares its problem
@@ -52,6 +82,14 @@ text with a training item. Held-out answers are greedy; training rollouts sample
   it answers something else. It solves some cells and falls back to one digit on the rest. The
   held-out sudoku number also moves by a few points between evals (42% to 55%); 100 items give a
   standard error near 5 points.
+
+## Learning rate
+
+Two more runs changed only the learning rate. At 5e-5 reward climbs sooner (50% by step 25) but
+ends where 1e-5 does (70.5% against 71.0%), with about five times the drift from the base model
+(2.6 nats per answer token against 0.56). At 2e-4 training is unstable: held-out reward peaks
+near 50%, then falls to 12%, below the base model, and 30% of answers stop parsing. The plan's
+1e-5 is the setting to carry forward.
 
 ## Caveats
 
