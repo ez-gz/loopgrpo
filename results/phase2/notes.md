@@ -22,6 +22,21 @@ ends where 1e-5 does (70.5% against 71.0%), with about five times the drift from
 near 50%, then falls to 12%, below the base model, and 30% of answers stop parsing. The plan's
 1e-5 is the setting to carry forward.
 
+## Second seed and a KL penalty
+
+Two more runs kept the learning rate at 1e-5.
+
+- **Seed 1** (`phase2_small_seed1`) draws a different item order and different samples. It ends
+  at 68.5% against the main run's 71.0%, after peaking at 72.5% at step 125. The two runs' last
+  three evals average 70.7% and 71.3%, so the two seeds agree. Two seeds are too few to put an
+  interval on it.
+- **KL coefficient 0.04** (`phase2_small_beta0.04`), same seed as the main run, ends at 72.5%
+  against 71.0%, with drift from the base model of 0.44 nats per answer token against 0.56. On
+  200 held-out items a 1.5 point gap is 3 items, well inside the noise, so the penalty cost
+  nothing measurable here and bought a modest cut in drift. It also left more groups with signal
+  (37% against 24%). The plan sets the coefficient to 0; this is one run's worth of evidence that
+  0.04 is a safe alternative if drift becomes a problem on the looped model.
+
 ## Caveats
 
 - **Where it ran.** The plan puts Phase 2 on the M1 Max. The trainer ran on the RTX 2080 box
