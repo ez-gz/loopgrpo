@@ -1,13 +1,17 @@
 """Check a training run's rollouts in Weave: all present, every field filled.
 
-    uv run --group train python scripts/check_weave.py sparc/loopgrpo phase2_small 6400
+    uv run --group train python scripts/check_weave.py sparc/loopgrpo phase2_small 6400 \
+        --out results/phase2/weave_check.json
 
 Counts the `rollout` calls whose `run` input is the run name, compares the
 count with the number expected (steps x prompts per step x group size), and
 lists any call with an empty field. Exits 1 on a mismatch or an empty field.
 """
+import argparse
+import json
 import sys
 from collections import Counter
+from pathlib import Path
 
 import weave
 
@@ -20,7 +24,13 @@ def empty(v) -> bool:
 
 
 def main() -> None:
-    project, run, expected = sys.argv[1], sys.argv[2], int(sys.argv[3])
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("project")
+    p.add_argument("run")
+    p.add_argument("expected", type=int)
+    p.add_argument("--out", help="write the result as JSON, for the gate report")
+    args = p.parse_args()
+    project, run, expected = args.project, args.run, args.expected
     client = weave.init(project)
     calls = client.get_calls(
         query={"$expr": {"$eq": [{"$getField": "inputs.run"}, {"$literal": run}]}},
@@ -41,6 +51,11 @@ def main() -> None:
                 missing[k] += 1
     print(f"{run}: {n} rollouts in Weave, {expected} expected; "
           f"empty fields: {dict(missing) or 'none'}")
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps(
+            {"project": project, "run": run, "found": n, "expected": expected,
+             "missing": dict(missing)}, indent=2) + "\n")
     sys.exit(0 if n == expected and not missing else 1)
 
 
