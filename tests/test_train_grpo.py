@@ -101,3 +101,12 @@ def test_zero_reward_reports_no_signal():
     r = T.Reward(FakeTok(), M, passes=None, override=0.0)
     assert r(**kw) == [0.0, 0.0]
     assert r.history[-1]["no_signal"] == 1.0
+
+
+def test_overrides_keep_types():
+    cfg = {"grpo": {"learning_rate": 1.0e-5, "max_steps": 200}, "model": {"passes": None}}
+    T.apply_overrides(cfg, ["grpo.learning_rate=5e-5", "grpo.max_steps=50", "model.passes=3"])
+    assert cfg == {"grpo": {"learning_rate": 5e-5, "max_steps": 50}, "model": {"passes": 3}}
+    for bad in ("grpo.learning_rate=fast", "grpo.max_steps=1.5", "grpo.nope=1"):
+        with pytest.raises(SystemExit):
+            T.apply_overrides(cfg, [bad])

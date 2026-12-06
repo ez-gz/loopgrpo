@@ -33,6 +33,29 @@ def load_config(path) -> dict:
     return yaml.safe_load(Path(path).read_text())
 
 
+def apply_overrides(cfg: dict, sets: list[str]) -> None:
+    """Apply `--set a.b=value` overrides in place. A value must keep the type
+    of the one it replaces: YAML reads `5e-5` as a string, so numbers are
+    parsed here."""
+    for kv in sets:
+        path, _, raw = kv.partition("=")
+        *parents, leaf = path.split(".")
+        node = cfg
+        for k in parents:
+            node = node.get(k) if isinstance(node, dict) else None
+        if not isinstance(node, dict) or leaf not in node:
+            raise SystemExit(f"--set {path}: no such config key")
+        old, new = node[leaf], yaml.safe_load(raw)
+        if isinstance(old, float) and not isinstance(new, bool):
+            try:
+                new = float(new)
+            except (TypeError, ValueError):
+                pass
+        if old is not None and new is not None and type(old) is not type(new):
+            raise SystemExit(f"--set {path}: {raw!r} is not a {type(old).__name__}")
+        node[leaf] = new
+
+
 def build_records(tasks: list[dict], seed_base: int, seed: int) -> list[dict]:
     """The training item stream: every task's items, shuffled once by `seed`.
 
@@ -167,6 +190,16 @@ class Reward:
         return [r["reward"] for r in rows]
 
 
+def _release(device_type: str) -> None:
+    """Hand cached memory back. MPS keeps a buffer per batch shape; on an 8 GB
+    CUDA card the cache a held-out pass leaves behind starves the next step."""
+    import torch
+    if device_type == "mps":
+        torch.mps.empty_cache()
+    elif device_type == "cuda":
+        torch.cuda.empty_cache()
+
+
 def _trim(ids: list[int], stop: tuple[int, ...]) -> list[int]:
     for i, t in enumerate(ids):
         if t in stop:
@@ -225,9 +258,10 @@ def evaluate(model, tok, rows: list[dict], m: Markers, *, max_new_tokens: int,
                         kl = (new.exp() * (new - torch.log_softmax(lb.float(), -1))).sum(-1)
                         kls += [kl[b].item() for b, ids in enumerate(new_ids)
                                 if t < len(_trim(ids, m.cut_ids))]
-                if model.device.type == "mps":
-                    torch.mps.empty_cache()  # MPS keeps a buffer per batch shape
+                del out
+                _release(model.device.type)
     finally:
+        _release(model.device.type)
         tok.padding_side = side
         model.train(was_training)
     if dump is not None:  # raw rows: under runs/, never committed
@@ -284,15 +318,7 @@ def train(args) -> None:
         cfg["grpo"]["max_steps"] = args.max_steps
     if args.device:
         cfg["model"]["device"] = args.device
-    for kv in args.set or []:  # e.g. --set grpo.learning_rate=5e-5
-        path, _, value = kv.partition("=")
-        *parents, leaf = path.split(".")
-        node = cfg
-        for k in parents:
-            node = node[k]
-        if leaf not in node:
-            raise SystemExit(f"--set {path}: no such config key")
-        node[leaf] = yaml.safe_load(value)
+    apply_overrides(cfg, args.set or [])
     if args.name:
         cfg["name"] = args.name
     track = not (args.no_track or args.zero_reward)
@@ -399,6 +425,8 @@ def train(args) -> None:
                "train_reward_first10": sum(h["accuracy"] for h in hist[:10]) / len(hist[:10]),
                "train_reward_last10": sum(h["accuracy"] for h in hist[-10:]) / len(hist[-10:]),
                "first_batch": reward.first_batch,
+               "peak_gpu_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2)
+               if torch.cuda.is_available() else None,
                "heldout_first": evals[0], "heldout_last": evals[-1]}
     (out / "train_groups.jsonl").write_text("".join(json.dumps(h) + "\n" for h in hist))
     if args.zero_reward:
