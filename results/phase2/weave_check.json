@@ -1,0 +1,8 @@
+{
+  "project": "sparc/loopgrpo",
+  "run": "phase2_small",
+  "found": 6400,
+  "expected": 6400,
+  "missing": {},
+  "earlier_attempt": 32
+}
