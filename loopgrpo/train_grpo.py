@@ -241,7 +241,9 @@ def _grpo_args(cfg: dict, out: Path, track: bool) -> dict:
         "gradient_checkpointing": g.get("gradient_checkpointing", False),
         "shuffle_dataset": False, "logging_steps": 1, "save_strategy": "no",
         "report_to": ["wandb"] if track else "none",
-        "use_cpu": cfg["model"]["device"] == "cpu"}
+        "use_cpu": cfg["model"]["device"] == "cpu",
+        # TRL turns bf16 autocast on by default; follow the weights' dtype instead.
+        "bf16": cfg["model"].get("dtype") == "bfloat16"}
 
 
 def train(args) -> None:
@@ -255,6 +257,8 @@ def train(args) -> None:
     cfg = load_config(args.config)
     if args.max_steps:
         cfg["grpo"]["max_steps"] = args.max_steps
+    if args.device:
+        cfg["model"]["device"] = args.device
     track = not (args.no_track or args.zero_reward)
     name = cfg["name"] + ("_zero_reward" if args.zero_reward else "")
     out = Path(args.out) if args.out else Path("runs") / name
@@ -337,6 +341,9 @@ def train(args) -> None:
                                     lora_dropout=lc["dropout"],
                                     target_modules=lc["target_modules"], task_type="CAUSAL_LM"),
         callbacks=[Heldout()])
+    if trainer.model.device.type != cfg["model"]["device"]:
+        raise SystemExit(f"model is on {trainer.model.device.type}, config says "
+                         f"{cfg['model']['device']}: pass --device")
 
     def trainable():
         return {n: p.detach().float().cpu().clone()
@@ -368,6 +375,7 @@ def main() -> None:
     p.add_argument("--config", required=True)
     p.add_argument("--out", help="run directory (default runs/<name>)")
     p.add_argument("--max-steps", type=int, help="override grpo.max_steps")
+    p.add_argument("--device", help="override model.device (mps, cuda, cpu)")
     p.add_argument("--zero-reward", action="store_true",
                    help="sanity check: hard-wire the reward to 0; nothing may change")
     p.add_argument("--no-track", action="store_true", help="no W&B and no Weave")
