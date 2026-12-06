@@ -1,0 +1,3 @@
+[submodule "third_party/nocot-bench"]
+	path = third_party/nocot-bench
+	url = https://github.com/MaheepChaudhary/nocot-bench

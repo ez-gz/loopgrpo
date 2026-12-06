@@ -1,0 +1,17 @@
+# raw rollout rows, caches, weights, keys: never committed
+runs/
+.cache*/
+*.gguf
+*.safetensors
+.env
+.env.*
+*.key
+
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.DS_Store
+.claude/
