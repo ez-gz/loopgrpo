@@ -1,2 +1,3 @@
 # Jobs for the 64 GB Apple Silicon host. Format: job-name|command
 phase1b|scripts/run_sweep.sh configs/phase1b_mix.yaml phase1b
+phase1_p24|PASSES="2 4" scripts/run_sweep.sh configs/phase1_sweep.yaml phase1_p24

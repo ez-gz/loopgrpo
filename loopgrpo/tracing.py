@@ -29,7 +29,7 @@ def reward(answer_text: str, item: dict) -> dict:
 
 
 @_op
-def rollout(item_id: str, bank: str, rung: str, passes: int | None, prompt: str,
+def rollout(run: str, item_id: str, bank: str, rung: str, passes: int, prompt: str,
             completion: str, answer_text: str, item: dict) -> dict:
     """One sampled completion. `completion` keeps its special tokens;
     `answer_text` is the part that is graded."""

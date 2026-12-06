@@ -13,6 +13,7 @@ Two things here work around how TRL handles prompts:
     uv run --group train python -m loopgrpo.train_grpo --config configs/phase2_small.yaml
 """
 import argparse
+import hashlib
 import json
 import random
 from collections import defaultdict
@@ -132,18 +133,26 @@ class Reward:
     """
     __name__ = "correct"
 
-    def __init__(self, tok, markers: Markers, passes: int | None, override: float | None = None):
-        self.tok, self.m, self.passes, self.override = tok, markers, passes, override
+    def __init__(self, tok, markers: Markers, passes: int | None, override: float | None = None,
+                 run: str = ""):
+        # A dense model makes one pass.
+        self.tok, self.m, self.passes, self.override = tok, markers, passes or 1, override
+        self.run = run
         self.history: list[dict] = []
+        self.first_batch: str | None = None  # fingerprint of the first group sampled
 
     def __call__(self, prompts, completions, completion_ids, item, shots, item_id, bank, rung,
                  log_metric=None, **_):
+        if self.first_batch is None:
+            blob = json.dumps([[item_id[i], list(map(int, ids))]
+                               for i, ids in enumerate(completion_ids)])
+            self.first_batch = hashlib.sha256(blob.encode()).hexdigest()[:16]
         rows = []
         for i, ids in enumerate(completion_ids):
             row = {"item": item[i], "shots": shots[i], "item_id": item_id[i],
                    "bank": bank[i], "rung": rung[i]}
             r = sample_row(self.tok, self.m, list(ids), row)
-            tracing.rollout(item_id=item_id[i], bank=bank[i], rung=rung[i], passes=self.passes,
+            tracing.rollout(run=self.run, item_id=item_id[i], bank=bank[i], rung=rung[i], passes=self.passes,
                             prompt=prompts[i], completion=r["completion"],
                             answer_text=r["answer_text"], item=json.loads(item[i]))
             if self.override is not None:
@@ -166,11 +175,13 @@ def _trim(ids: list[int], stop: tuple[int, ...]) -> list[int]:
 
 
 def evaluate(model, tok, rows: list[dict], m: Markers, *, max_new_tokens: int,
-             batch_size: int, kl_rows: int = 32) -> dict:
+             batch_size: int, kl_rows: int = 32,
+             dump: Path | None = None) -> dict:
     """Greedy accuracy on held-out rows, overall and per task.
 
-    `kl_first_token` is KL(trained || base) over the first answer token, with
-    the base read by switching the adapter off. TRL logs KL only when its
+    `kl` is KL(trained || base) per generated token, averaged over the answer
+    tokens up to and including the stop token, with the base read by switching
+    the adapter off. TRL logs KL only when its
     coefficient is non-zero; this one is reported whatever the coefficient.
     """
     import torch
@@ -196,25 +207,39 @@ def evaluate(model, tok, rows: list[dict], m: Markers, *, max_new_tokens: int,
                 for r, ids in zip(chunk, new_ids, strict=True):
                     scored.append(sample_row(tok, m, _trim(ids, m.cut_ids), r))
                 if i < kl_rows and hasattr(model, "disable_adapter"):
-                    # First-step logits only: full-sequence logits are prompt
-                    # length x vocabulary per row and do not fit in memory.
-                    new = torch.log_softmax(out.logits[0].float(), -1)
+                    # Base logits on the trained model's own tokens: decode
+                    # again with the adapter off and every token forced. Only
+                    # per-step logits are kept; full-sequence logits (prompt
+                    # length x vocabulary per row) do not fit in memory.
+                    start, seqs = enc["input_ids"].shape[1], out.sequences
+
+                    def force(b, ids, start=start, seqs=seqs):
+                        return [int(seqs[b, ids.shape[0]])] if ids.shape[0] < seqs.shape[1] \
+                            else [tok.pad_token_id]
+
                     with model.disable_adapter():
-                        ref = model.generate(**enc, max_new_tokens=1, **gen)
-                    base = torch.log_softmax(ref.logits[0].float(), -1)
-                    kls += (new.exp() * (new - base)).sum(-1).tolist()
+                        ref = model.generate(**enc, max_new_tokens=seqs.shape[1] - start,
+                                             prefix_allowed_tokens_fn=force, **gen)
+                    for t, (lt, lb) in enumerate(zip(out.logits, ref.logits, strict=True)):
+                        new = torch.log_softmax(lt.float(), -1)
+                        kl = (new.exp() * (new - torch.log_softmax(lb.float(), -1))).sum(-1)
+                        kls += [kl[b].item() for b, ids in enumerate(new_ids)
+                                if t < len(_trim(ids, m.cut_ids))]
                 if model.device.type == "mps":
                     torch.mps.empty_cache()  # MPS keeps a buffer per batch shape
     finally:
         tok.padding_side = side
         model.train(was_training)
+    if dump is not None:  # raw rows: under runs/, never committed
+        dump.parent.mkdir(parents=True, exist_ok=True)
+        dump.write_text("".join(json.dumps(r) + "\n" for r in scored))
     by_bank = defaultdict(list)
     for r in scored:
         by_bank[r["bank"]].append(r)
     s = metrics.summarize(scored)
     res = {"reward": s["accuracy"], "n": len(scored),
            "thinking_after_answer": s["thinking_after_answer"], "shot_echo": s["shot_echo"],
-           "clean": s["clean"], "kl_first_token": sum(kls) / len(kls) if kls else None}
+           "clean": s["clean"], "kl": sum(kls) / len(kls) if kls else None}
     for b, rs in sorted(by_bank.items()):
         res[f"reward/{b}"] = metrics.summarize(rs)["accuracy"]
     return res
@@ -259,6 +284,17 @@ def train(args) -> None:
         cfg["grpo"]["max_steps"] = args.max_steps
     if args.device:
         cfg["model"]["device"] = args.device
+    for kv in args.set or []:  # e.g. --set grpo.learning_rate=5e-5
+        path, _, value = kv.partition("=")
+        *parents, leaf = path.split(".")
+        node = cfg
+        for k in parents:
+            node = node[k]
+        if leaf not in node:
+            raise SystemExit(f"--set {path}: no such config key")
+        node[leaf] = yaml.safe_load(value)
+    if args.name:
+        cfg["name"] = args.name
     track = not (args.no_track or args.zero_reward)
     name = cfg["name"] + ("_zero_reward" if args.zero_reward else "")
     out = Path(args.out) if args.out else Path("runs") / name
@@ -299,7 +335,7 @@ def train(args) -> None:
         os.environ.setdefault("WANDB_PROJECT", cfg["tracking"]["wandb_project"])
         tracing.init(cfg["tracking"]["weave_project"])
 
-    reward = Reward(tok, m, passes, override=0.0 if args.zero_reward else None)
+    reward = Reward(tok, m, passes, override=0.0 if args.zero_reward else None, run=name)
     ev = cfg["eval"]
     evals_path = out / "heldout.jsonl"
     evals_path.write_text("")
@@ -312,7 +348,8 @@ def train(args) -> None:
                 return
             self.last = step
             res = {"step": step, **evaluate(model, tok, held, m, batch_size=ev["batch_size"],
-                                            max_new_tokens=cfg["grpo"]["max_completion_length"])}
+                                            max_new_tokens=cfg["grpo"]["max_completion_length"],
+                                            dump=out / "heldout_samples" / f"step{step}.jsonl")}
             with evals_path.open("a") as f:
                 f.write(json.dumps(res) + "\n")
             print("heldout", json.dumps(res), flush=True)
@@ -361,7 +398,9 @@ def train(args) -> None:
                "no_signal_mean": sum(h["no_signal"] for h in hist) / len(hist),
                "train_reward_first10": sum(h["accuracy"] for h in hist[:10]) / len(hist[:10]),
                "train_reward_last10": sum(h["accuracy"] for h in hist[-10:]) / len(hist[-10:]),
+               "first_batch": reward.first_batch,
                "heldout_first": evals[0], "heldout_last": evals[-1]}
+    (out / "train_groups.jsonl").write_text("".join(json.dumps(h) + "\n" for h in hist))
     if args.zero_reward:
         summary["passed"] = summary["no_signal_mean"] == 1.0 and change == 0.0
     else:
@@ -376,6 +415,9 @@ def main() -> None:
     p.add_argument("--out", help="run directory (default runs/<name>)")
     p.add_argument("--max-steps", type=int, help="override grpo.max_steps")
     p.add_argument("--device", help="override model.device (mps, cuda, cpu)")
+    p.add_argument("--set", action="append", metavar="KEY=VALUE",
+                   help="override one config value by dotted path; repeatable")
+    p.add_argument("--name", help="override the run name (and default run directory)")
     p.add_argument("--zero-reward", action="store_true",
                    help="sanity check: hard-wire the reward to 0; nothing may change")
     p.add_argument("--no-track", action="store_true", help="no W&B and no Weave")
