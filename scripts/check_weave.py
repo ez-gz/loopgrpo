@@ -11,6 +11,7 @@ import argparse
 import json
 import sys
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 import weave
@@ -29,15 +30,21 @@ def main() -> None:
     p.add_argument("run")
     p.add_argument("expected", type=int)
     p.add_argument("--out", help="write the result as JSON, for the gate report")
+    p.add_argument("--since", type=datetime.fromisoformat,
+                   help="count only calls started at or after this time (ISO 8601 with "
+                        "offset), to leave out an earlier attempt under the same run name")
     args = p.parse_args()
     project, run, expected = args.project, args.run, args.expected
     client = weave.init(project)
     calls = client.get_calls(
         query={"$expr": {"$eq": [{"$getField": "inputs.run"}, {"$literal": run}]}},
-        columns=["op_name", "inputs", "output"])
-    n, missing = 0, Counter()
+        columns=["op_name", "inputs", "output", "started_at"])
+    n, earlier, missing = 0, 0, Counter()
     for c in calls:
         if "/op/rollout:" not in c.op_name:
+            continue
+        if args.since and c.started_at < args.since:
+            earlier += 1
             continue
         n += 1
         out = c.output or {}
@@ -50,12 +57,12 @@ def main() -> None:
             if k not in out or (k == "reward" and out[k] is None):
                 missing[k] += 1
     print(f"{run}: {n} rollouts in Weave, {expected} expected; "
-          f"empty fields: {dict(missing) or 'none'}")
+          f"empty fields: {dict(missing) or 'none'}; {earlier} from before --since left out")
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         Path(args.out).write_text(json.dumps(
             {"project": project, "run": run, "found": n, "expected": expected,
-             "missing": dict(missing)}, indent=2) + "\n")
+             "missing": dict(missing), "earlier_attempt": earlier}, indent=2) + "\n")
     sys.exit(0 if n == expected and not missing else 1)
 
 

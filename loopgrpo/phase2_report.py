@@ -4,7 +4,8 @@
         --report results/phase2.md --phase4 configs/phase4_draft.yaml
 
 Reads runs/<name>/{summary.json,runcard.json,heldout.jsonl,train_groups.jsonl}
-and, when present, <out>/weave_check.json (scripts/check_weave.py --out).
+and, when present, <out>/weave_check.json (scripts/check_weave.py --out) and
+<out>/notes.md, hand-written observations that go into the report as they are.
 Writes summary CSVs and the run cards under --out, and the report. None of the
 outputs holds a raw rollout row.
 """
@@ -18,6 +19,7 @@ import yaml
 MIN_RISE = 0.10  # Gate 2: held-out reward over the base model
 # What may differ between the Phase 4 config and the run that proves it.
 ALLOWED = {"model.id", "model.revision", "model.device", "model.passes"}
+SHORT_RUN = {"name", "grpo.max_steps"}  # a named, shortened run is still the same config
 CARD_ONLY = {"model_commit", "zero_reward", "versions"}
 
 
@@ -127,12 +129,13 @@ def build(runs: dict, weave: dict | None, phase4: Path) -> tuple[str, bool]:
     extra: list[str] = []
     if parity:
         diff = config_diff(runs[parity]["card"]["config"], phase4)
-        extra = [k for k in diff if k not in ALLOWED]
+        extra = [k for k in diff if k not in ALLOWED | SHORT_RUN]
         parity_detail = (f"`{parity}` ran {rows[parity]['steps']} steps of `{phase4}`; it "
                          f"differs in {', '.join(f'`{k}`' for k in diff)}")
     else:
         parity_detail = "not run"
-    parity_ok = bool(parity) and rows[parity]["steps"] > 0
+    # True, False, or None for "ran, but with a change the gate does not allow".
+    parity_ok = (None if extra else True) if parity and rows[parity]["steps"] > 0 else False
 
     checks = [("Held-out reward rises at least 10 points over the base model", rise_ok,
                rise_detail),
@@ -140,14 +143,18 @@ def build(runs: dict, weave: dict | None, phase4: Path) -> tuple[str, bool]:
               ("Both sanity checks pass", zero_ok and seed_ok, sanity_detail),
               ("The Phase 4 config runs with only model id, device and pass count changed",
                parity_ok, parity_detail)]
-    ok = all(c[1] for c in checks)
+    word = {True: "pass", False: "FAIL", None: "partial"}
+    states = [c[1] for c in checks]
+    verdict = ("NOT PASSED" if False in states else
+               "PASS" if all(states) else "PASS on every check but one, which needs a decision")
+    ok = verdict == "PASS"
     md = ["# Phase 2: the GRPO loop on a small model", "",
-          f"**Gate 2: {'PASS' if ok else 'NOT PASSED'}**", "",
+          f"**Gate 2: {verdict}**", "",
           "| Check | Result | Detail |", "|---|---|---|"]
-    md += [f"| {name} | {'pass' if good else 'FAIL'} | {detail} |" for name, good, detail in checks]
+    md += [f"| {name} | {word[good]} | {detail} |" for name, good, detail in checks]
     if extra:
-        md += ["", "The parity run also differs from the Phase 4 file in "
-               + ", ".join(f"`{k}`" for k in extra) + ", beyond the three the gate allows."]
+        md += ["", "The parity run changed " + ", ".join(f"`{k}`" for k in extra)
+               + " as well, which the gate does not allow. See the caveats."]
     head = ("Run", "Learning rate", "Steps", "Held-out base", "Held-out final", "Rise",
             "Last 3 evals", "KL per token", "Train reward, first 10 groups", "Last 10",
             "Groups with no signal", "Peak GPU GB")
@@ -195,9 +202,12 @@ def main() -> None:
     weave_path = out / "weave_check.json"
     weave = json.loads(weave_path.read_text()) if weave_path.exists() else None
     md, ok = build(runs, weave, Path(args.phase4))
+    notes = out / "notes.md"
+    if notes.exists():
+        md += "\n" + notes.read_text()
     Path(args.report).write_text(md)
     print(md.split("## Runs")[0])
-    print(f"Gate 2: {'PASS' if ok else 'NOT PASSED'} -> {args.report}")
+    print(f"all checks pass: {ok} -> {args.report}")
 
 
 if __name__ == "__main__":
