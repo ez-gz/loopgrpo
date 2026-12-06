@@ -1,9 +1,10 @@
 # Phase 4 (DRAFT): one LoRA adapter per pass count on the Phase 1 training mix.
 #
-# Draft because three things are still open: the mix weights (Phase 1b is
-# measuring the loop-sensitive rungs; this file weights the three banks
-# equally), the LoRA targets for the looped model (Phase 3 reads its module
-# names), and the step count (set once from the Phase 3 cost model).
+# Draft because three things are still open: the mix weights (Phase 1b
+# confirmed the rungs, see results/phase1b.md; weighting the three banks
+# equally, as here, is a recommendation Griffin has not yet decided), the LoRA
+# targets for the looped model (Phase 3 reads its module names), and the step
+# count (set once from the Phase 3 cost model).
 #
 # Its purpose today is Gate 2's last check: this file must run on the small
 # model with only model.id, model.device and model.passes changed. See
