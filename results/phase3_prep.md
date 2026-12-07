@@ -15,6 +15,12 @@ answered the same 24 held-out items at temperature 0 from byte-identical prompts
 against 25% at 1 pass, 67% against 63% at 3 passes, the same answer on 79% and 92% of items.
 Gate 3 allows 5 points; 24 items is a small sample of its 100 per bank.
 
+**Sampled groups carry signal in Transformers as often as Phase 1 found on llama.cpp.** At the
+trainer's temperature, 8 samples for each of 24 held-out items at 3 passes: 17 of 24 groups had
+mixed reward (71%), against the 30% Gate 3 asks for. Accuracy per bank is 34%, 66% and 42%
+(recheck, recon, sudoku), within sampling noise of the llama.cpp sweeps. The all-wrong
+with-reference groups seen on this Mac were a small-sample accident.
+
 ## What was checked
 
 | Check | Where | Result |
@@ -27,7 +33,7 @@ Gate 3 allows 5 points; 24 items is a small sample of its 100 per bank.
 | A GRPO step runs end to end on the real weights: generation, real reward, loss, backward, held-out eval, adapter save | This Mac, BF16, experts packed, LoRA on attention only, 2 recheck_v2 prompts (780 tokens) with 4 samples each | Runs, 29 minutes for the step. Neither group had mixed reward (0 of 8 samples right, 7 of 8 parsed), so the loss was zero and nothing changed. Phase 1b has about half of 8-sample groups mixed on this bank, so two groups of 4 without signal is unremarkable |
 | An update on the real weights is finite and changes the model | The same step with a coin-flip reward, which guarantees mixed reward | Pass: largest weight change 1.0e-5, every weight finite, held-out KL from the base model 0.0 before and 0.0044 after, held-out answer still right |
 | A saved adapter reloads and reproduces the trainer's result | This Mac, the adapter from the coin-flip step, loaded into a fresh process with `stack_check tf --adapter --like` | Pass: same answer, and the same KL from the base model to every digit (0.004418046455612057). Attention LoRA only; expert LoRA needs the dense load |
-| Sampled answers, at the trainer's temperature, are right and mixed as often as Phase 1b measured on llama.cpp | This Mac, 6 recheck_v2 prompts with 8 samples each, 3 passes (the run was stopped at its time limit after 6 of 16) | Not settled. 92% of samples parse. No-reference rung: accuracy 0.375, 2 of 3 groups mixed (Phase 1b: 0.375 and 0.50). With-reference rung: 0 of 24 right in 3 groups (Phase 1b: 0.31 and 0.42); under Phase 1b's rates three all-wrong groups in a row is roughly a 1 in 10 event. Queued at scale on the 64 GB machine (`sampled_check`) |
+| Sampled answers, at the trainer's temperature, are right and mixed as often as Phase 1 and 1b measured on llama.cpp | 64 GB machine, Transformers, 24 held-out items with 8 samples each at temperature 1.0, 3 passes (`results/phase3_prep/sampled.csv`) | Yes, on a small sample. Mixed-reward groups: 17 of 24. recheck no-reference rung: accuracy 0.41, 2 of 4 groups mixed (Phase 1b: 0.375 and 0.50). recheck with-reference rung: 0.28, 2 of 4 mixed (Phase 1b: 0.31 and 0.42). recon: 0.66, 6 of 8 mixed (Phase 1b: 0.70 and 0.79). sudoku: 0.42, 7 of 8 mixed (Phase 1: 0.32 and 0.83 over 200 items). Samples that parse: 92%, 98% and 100%. An earlier look on this Mac (6 recheck prompts) saw 0 of 24 right on the with-reference rung; at scale that rung is where Phase 1b put it |
 | Gradient checkpointing is effective through the trainer | Tiny model, GPU box | Pass: peak GPU memory 4.4 GB with it, 10.1 GB without, on the same run |
 | Transformers and llama.cpp give the same greedy answers on the same items | 64 GB machine, 24 held-out items (8 per bank), BF16 in Transformers against Q8_0 in llama.cpp (`results/phase3_prep/stack_check.csv`) | Pass at this sample size. Prompts byte-identical on all 24. Accuracy 0.292 against 0.250 at 1 pass and 0.667 against 0.625 at 3 passes: one item apart, 4.2 points, each time. Same answer on 19 of 24 items at 1 pass and 22 of 24 at 3. Per bank the largest gap is one item of 8 |
 
@@ -135,7 +141,7 @@ every expert in every layer.
 
 The Phase 1 sweep at 2 and 4 passes finished there at 18:15 on 2026-12-06 (branch
 `results-64gb`, `results/phase1_p24/sweep_summary.csv`). Three jobs follow it. The first
-finished at 20:34 and the second started then.
+finished at 20:34 and the second at 22:22. A Phase 6a pilot (free, llama.cpp) runs before the third.
 
 1. `stack_check`: the real model in Transformers and llama.cpp (Q8_0) answer the same 24 held-out
    items at temperature 0, at 1 and 3 passes. Output: `results/phase3_prep/stack_check.csv`, with
@@ -150,6 +156,10 @@ finished at 20:34 and the second started then.
    with mixed reward per rung, in the columns of `results/phase1b/sweep_summary.csv`. Gate 3
    asks for at least 30% of groups with signal at every step and Phase 4's budget assumes
    Phase 1b's rates; the greedy comparison above cannot confirm them.
+   **Done at 22:22: the rates hold** (table above), 17 of 24 groups mixed. With 4 to 8 groups a
+   rung the intervals are wide: this rules out a broken sampling path, not a shift of 10
+   points. A group of 8 took 270 s on average (about 120 s at 780 prompt tokens, 430 s at 2,650), so
+   Transformers on a Mac stays a checking tool, not a training one.
 3. `real_grpo_mps`: two GRPO steps on the real weights with LoRA on attention only and groups of
    2 instead of 8, which is what fits. Beyond the steps already run on this Mac it adds the long
    prompts (sudoku and recon, up to 2,800 tokens) in generation and in the loss, and a second
@@ -195,7 +205,7 @@ Griffin decided the last three on 2026-12-06. The first is still open.
 
 | Decision | Status |
 |---|---|
-| Start Phase 3 on Modal | `stack_check` is back and the stacks agree. Wait for `sampled_check` as well (free, due overnight on 2026-12-06): it says whether sampled groups carry mixed reward in Transformers as often as Phase 1b found, which the 30-step run depends on. Open: nothing paid starts without Griffin's go. |
+| Start Phase 3 on Modal | `stack_check` is back and the stacks agree. `sampled_check` is back too: sampled groups carry mixed reward in Transformers as often as Phase 1b found (17 of 24). Both free checks this decision waited on have passed. Recommendation: go. Open: nothing paid starts without Griffin's go. |
 | Gate 2's open item, config parity | Decided: close it on the tiny looped model. No earlier run was strict (each changed precision, targets or group size), so `p4_parity_tiny` ran `configs/phase4_draft.yaml` for 2 steps with only model id, revision and device changed. Gate 2 now reads PASS (`results/phase2.md`). The run shows the file runs as written, not that it learns: a random model earns no reward. |
 | Pull Phase 6a forward | Decided: yes. The harness is on branch `phase6a` (pull request 6) and a pilot is queued on the 64 GB machine. |
 | Equal weight per bank in the training mix | Decided: yes, as in `configs/phase4_draft.yaml`. |
