@@ -1,0 +1,57 @@
+p1 cot 1/18 recheck_v2:noref@d0.25 184 prompt tokens: 1/1 right, 1 usable, thinking tokens 362 (+ is unfinished), 0 hit the limit, 11 s
+p1 cot 2/18 recheck_v2:ref@d0.5 201 prompt tokens: 1/1 right, 1 usable, thinking tokens 496 (+ is unfinished), 0 hit the limit, 27 s
+p1 cot 3/18 recheck_v2:noref@d0.25 182 prompt tokens: 1/1 right, 1 usable, thinking tokens 125 (+ is unfinished), 0 hit the limit, 31 s
+p1 cot 4/18 recheck_v2:ref@d0.5 199 prompt tokens: 1/1 right, 1 usable, thinking tokens 203 (+ is unfinished), 0 hit the limit, 38 s
+p1 cot 5/18 recheck_v2:noref@d0.25 184 prompt tokens: 1/1 right, 1 usable, thinking tokens 276 (+ is unfinished), 0 hit the limit, 46 s
+p1 cot 6/18 recheck_v2:ref@d0.5 205 prompt tokens: 1/1 right, 1 usable, thinking tokens 423 (+ is unfinished), 0 hit the limit, 59 s
+p1 cot 7/18 recon:tier1 565 prompt tokens: 0/1 right, 0 usable, thinking tokens 8190+ (+ is unfinished), 1 hit the limit, 430 s
+p1 cot 8/18 recon:tier1 739 prompt tokens: 0/1 right, 0 usable, thinking tokens 8190+ (+ is unfinished), 1 hit the limit, 805 s
+p1 cot 9/18 recon:tier1 592 prompt tokens: 1/1 right, 1 usable, thinking tokens 3979 (+ is unfinished), 0 hit the limit, 969 s
+p1 cot 10/18 recon:tier1 580 prompt tokens: 1/1 right, 1 usable, thinking tokens 2597 (+ is unfinished), 0 hit the limit, 1073 s
+p1 cot 11/18 recon:tier1 748 prompt tokens: 1/1 right, 1 usable, thinking tokens 4588 (+ is unfinished), 0 hit the limit, 1267 s
+p1 cot 12/18 recon:tier1 581 prompt tokens: 1/1 right, 1 usable, thinking tokens 3683 (+ is unfinished), 0 hit the limit, 1418 s
+p1 cot 13/18 sudoku:d1 134 prompt tokens: 1/1 right, 1 usable, thinking tokens 1248 (+ is unfinished), 0 hit the limit, 1458 s
+p1 cot 14/18 sudoku:d2 134 prompt tokens: 1/1 right, 1 usable, thinking tokens 2427 (+ is unfinished), 0 hit the limit, 1546 s
+p1 cot 15/18 sudoku:d3 171 prompt tokens: 1/1 right, 1 usable, thinking tokens 2646 (+ is unfinished), 0 hit the limit, 1645 s
+p1 cot 16/18 sudoku:d4 164 prompt tokens: 0/1 right, 0 usable, thinking tokens 8190+ (+ is unfinished), 1 hit the limit, 2005 s
+p1 cot 17/18 sudoku:d5 248 prompt tokens: 1/1 right, 1 usable, thinking tokens 6765 (+ is unfinished), 0 hit the limit, 2294 s
+p1 cot 18/18 sudoku:d6 236 prompt tokens: 0/1 right, 0 usable, thinking tokens 8190+ (+ is unfinished), 1 hit the limit, 2657 s
+p1 nocot 1/18 recheck_v2:noref@d0.25 194 prompt tokens: 0/1 right, 2657 s
+p1 nocot 2/18 recheck_v2:ref@d0.5 211 prompt tokens: 0/1 right, 2659 s
+p1 nocot 3/18 recheck_v2:noref@d0.25 192 prompt tokens: 0/1 right, 2660 s
+p1 nocot 4/18 recheck_v2:ref@d0.5 209 prompt tokens: 0/1 right, 2661 s
+p1 nocot 5/18 recheck_v2:noref@d0.25 194 prompt tokens: 0/1 right, 2661 s
+p1 nocot 6/18 recheck_v2:ref@d0.5 215 prompt tokens: 0/1 right, 2662 s
+p1 nocot 7/18 recon:tier1 575 prompt tokens: 0/1 right, 2664 s
+p1 nocot 8/18 recon:tier1 749 prompt tokens: 0/1 right, 2666 s
+p1 nocot 9/18 recon:tier1 602 prompt tokens: 1/1 right, 2667 s
+p1 nocot 10/18 recon:tier1 590 prompt tokens: 0/1 right, 2669 s
+p1 nocot 11/18 recon:tier1 758 prompt tokens: 0/1 right, 2670 s
+p1 nocot 12/18 recon:tier1 591 prompt tokens: 0/1 right, 2672 s
+p1 nocot 13/18 sudoku:d1 144 prompt tokens: 0/1 right, 2672 s
+p1 nocot 14/18 sudoku:d2 144 prompt tokens: 0/1 right, 2673 s
+p1 nocot 15/18 sudoku:d3 181 prompt tokens: 0/1 right, 2674 s
+p1 nocot 16/18 sudoku:d4 174 prompt tokens: 0/1 right, 2674 s
+p1 nocot 17/18 sudoku:d5 258 prompt tokens: 0/1 right, 2675 s
+p1 nocot 18/18 sudoku:d6 246 prompt tokens: 0/1 right, 2676 s
+48 rows -> results/phase6/probe_mix/metrics.csv; {"rollouts": 36, "scored_groups": 0, "judged": 0, "scoring_self_check_max_nats": null, "gen_tok_s": {"1": 23.76}}
+p1 cot         ALL        parse_rate                      0.7778 [0.5556, 0.9444] n=18
+p1 cot         ALL        thinking_rate                   0.7778 [0.5556, 0.9444] n=18
+p1 cot         ALL        well_formed                     0.7778 [0.5556, 0.9444] n=18
+p1 cot         ALL        hit_token_limit                 0.2222 [0.0556, 0.4444] n=18
+p1 cot         ALL        thinking_unfinished             0.2222 [0.0556, 0.4444] n=18
+p1 cot         ALL        thinking_distinct_8grams        0.9823 [0.9676, 0.9944] n=18
+p1 cot         ALL        accuracy                        0.7778 [0.5556, 0.9444] n=18
+p1 cot         ALL        accuracy_thinking_off           0.0556 [0.0, 0.1667] n=18
+p1 cot         ALL        cot_tokens                   2129.8571 [1114.2179, 3248.5768] n=14
+p1 cot         ALL        states_answer                      1.0 [1.0, 1.0] n=14
+p1 cot         ALL        answer_mentions                43.4286 [23.0, 66.4304] n=14
+p1 cot         ALL        last_number_is_answer              1.0 [1.0, 1.0] n=14
+turn shape, cot: 14 x M T n E M X n E S
+turn shape, cot: 4 x M T n
+example p1 cot recheck_v2 (362 thinking tokens, finished, distinct 8-grams 0.95, answer 'Answer: 1,590', gold 1590): We need answer only corrected result for faulty line. Need inspect sheet. We can think here inside tool. Problem statement: starting numbers correct, every later line uses earlier results exactly as printed, but exactly one line's computed result is wrong. Need determine which line computed result is wrong among visible lines? It gives Line1: 713 + 895 = 1,608; Line2: 663 - 307 = 356; Line3: 703 + [...]  printed results with comma for thousands. Corrected result as printed likely "1,590". Need output only Answer: 1,590. Need final no extra. Ensure no hidden trick: The problem says All starting numbers correct and every later line uses earlier results exactly as printed, but exactly one line's computed result is wrong. In three-line example, line3 wrong. Yes. Let's produce exactly 'Answer: 1,590'.
+example p1 cot recon (8190 thinking tokens, UNFINISHED, distinct 8-grams 0.99, answer '', gold 643): We need solve puzzle from short documents. Need determine exactly one inconsistent figure. Need output just corrected number. We have texts. Let's parse. Document 1: letter to operations group at Kestrel Foods, Hexley office, March period. Schedule prepared before weekend not amended. Queries come to this office first. Supervisors briefed. Hexley reported 600 cases for same period. Gatehouse recor [...] e mod6 pair structure" cannot detect. Need infer intended answer maybe from unreported differences: 600 and 546 etc. Let's compute addition/subtraction relations. Numbers: 643,653,663,707,600,546,781,831. Maybe sort and look gaps: 546+43=589 not; 600-546=54; 643-600=43; 653-643=10; 663-653=10; 707-663=44; 781-707=74; 831-781=50. There is repeating gap pattern for even? The gaps: 54,43,10,10,44,74,
+example p1 cot recon (3979 thinking tokens, finished, distinct 8-grams 0.98, answer 'Answer: 252', gold 252): We need solve puzzle. Need identify inconsistent figure among documents. Need parse all figures and definitions same units. We must output only corrected number in Answer: [ANSWER]. Need think carefully. We have set of short documents, likely with contradictory statements same figure expressed differently. Need find one inconsistent figure; all other figures mutually consistent. Need infer which n [...] ict with answer format? System says think first then answer using format 'Answer: [ANSWER]'. At top: "Please answer using the format 'Answer: [ANSWER]' where [ANSWER] is just the numerical answer, nothing else." So overall final must be `Answer: 252`. It includes units? The value has rolls but user says same units printed; corrected number just number. So final `Answer: 252`. Ensure no extra text.
+example p1 cot sudoku (1248 thinking tokens, finished, distinct 8-grams 1.00, answer 'Answer: 4', gold 4): We need solve Sudoku 4x4 with boxes 2x2. Need determine digit at row1 col2. Need think carefully. Grid given: row1: c1=2, c2=_, c3=1, c4=_ row2: c1=3, c2=1, c3=4, c4=_ row3: c1=4, c2=3, c3=_, c4=_ row4: c1=1, c2=2, c3=_, c4=4 Digits 1-4. 2x2 boxes: rows 1-2 cols1-2; rows1-2 cols3-4; rows3-4 cols1-2; rows3-4 cols3-4. Need solve perhaps unique. Let's solve constraint propagation. Let's denote grid:  [...] good. c3: r1 1,r2 4,r3 d,r4 f=3. Column c3 currently {1,4,d,3}; must be 1..4, so d !=? Digits used {1,4,3}; remaining {2}; so d=2. Then e=1. Great r3c3=2,r3c4=1. Check r3 row [4,3,2,1] all. Column3: {r1 1,r2 4,r3 2,r4 3}=all. Column4: r1 3,r2 2,r3 1,r4 4 => {3,2,1,4}=all. Column2 r1 4,r2 1,r3 3,r4 2=all. Perfect. Thus r1c2=4. Need answer only format Answer: [ANSWER]. Ensure final only "Answer: 4".
+example p1 cot sudoku (8190 thinking tokens, UNFINISHED, distinct 8-grams 1.00, answer '', gold 2): We need solve 6x6 Sudoku. Need output only Answer: [ANSWER]. Need solve. Let's do carefully. We have grid rows r1..r6, cols c1..c6: r1: 2 _ _ _ _ _ r2: 4 6 _ _ 3 5 r3: _ 4 _ 5 _ 6 r4: 5 2 _ 1 4 _ r5: 3 1 2 6 5 _ r6: _ 5 _ _ _ _ Need digit r6c6. Let's denote grid: r1: c1=2, c2=., c3=., c4=., c5=., c6=. r2: c1=4, c2=6, c3=., c4=., c5=3, c6=5 r3: c1=., c2=4, c3=., c4=5, c5=., c6=6 r4: c1=5, c2=2, c3= [...]  A1 r6c6=3, r4c6 cannot 3 due duplicate with r6c6. So no possible r4c6? That suggests case A1 invalid. But need check r6c6 maybe set; if r6c6=3, r4c6 cannot be3; row4 can make r4c6=3 or? row4 missing {3,6}; r4c6 cannot be6 (duplicate r3c6=6? Column c6 r3=6, yes cannot duplicate; but column c6 r4=6 would duplicate r3c6=6). So r4c6 cannot be3? It can only be3 or6; both invalid? 3 duplicates r6c6=3 (
+done: results/phase6/probe_mix/metrics.csv
