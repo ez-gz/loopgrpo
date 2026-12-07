@@ -1,0 +1,13 @@
+passes,bank,rung,n_items,n_samples,accuracy,reward_mixed,answers_differ,parsed,clean,mean_tokens
+3,recheck_v2,ALL,8,64,0.3438,0.5,1.0,0.9219,0.9219,5.5312
+3,recheck_v2,recheck_v2:noref@d0.25,4,32,0.4062,0.5,1.0,0.9688,0.9688,4.0312
+3,recheck_v2,recheck_v2:ref@d0.5,4,32,0.2812,0.5,1.0,0.875,0.875,7.0312
+3,recon,ALL,8,64,0.6562,0.75,0.75,0.9844,0.9844,3.0469
+3,recon,recon:tier1,8,64,0.6562,0.75,0.75,0.9844,0.9844,3.0469
+3,sudoku,ALL,8,64,0.4219,0.875,1.0,1.0,1.0,3.0
+3,sudoku,sudoku:d1,2,16,0.75,1.0,1.0,1.0,1.0,3.0
+3,sudoku,sudoku:d2,2,16,0.1875,0.5,1.0,1.0,1.0,3.0
+3,sudoku,sudoku:d3,1,8,0.375,1.0,1.0,1.0,1.0,3.0
+3,sudoku,sudoku:d4,1,8,0.125,1.0,1.0,1.0,1.0,3.0
+3,sudoku,sudoku:d5,1,8,0.75,1.0,1.0,1.0,1.0,3.0
+3,sudoku,sudoku:d6,1,8,0.25,1.0,1.0,1.0,1.0,3.0
