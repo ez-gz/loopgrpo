@@ -152,5 +152,6 @@ def test_lora_config_carries_expert_parameters():
     import re
     pattern = lora.target_modules
     assert re.fullmatch(pattern, "model.language_model.layers.7.self_attn.q_proj.linear")
+    assert re.fullmatch(pattern, "model.layers.7.self_attn.q_proj.linear")  # text-only class
     assert not re.fullmatch(pattern, "model.vision_tower.layers.7.self_attn.q_proj.linear")
     assert not re.fullmatch(pattern, "model.language_model.layers.7.self_attn.sink_proj")

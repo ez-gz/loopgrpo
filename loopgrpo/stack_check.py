@@ -10,9 +10,9 @@ temperature 0, and the answers are compared item by item.
         --limit 24 --server URL --out runs/stack_check
     python -m loopgrpo.stack_check compare --run runs/stack_check --out results/phase3_prep
 
-`tf` loads the model with packed experts (packed_experts.py), so it fits a 64 GB
-machine, and also records that the pass count changes the logits. Raw rows stay
-under runs/; `compare` writes the summary to commit.
+`tf` loads the model with packed experts (packed_experts.py), so it fits a Mac,
+and also records that the pass count changes the logits. Raw rows stay under
+runs/; `compare` writes the summary to commit.
 """
 import argparse
 import csv

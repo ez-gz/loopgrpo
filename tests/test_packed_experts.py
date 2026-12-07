@@ -108,6 +108,23 @@ def test_packed_greedy_decoding_matches_dense(packed_dir):
     assert torch.equal(got, want)
 
 
+def test_cached_experts_give_the_same_logits_within_the_budget(packed_dir):
+    mc = {"id": packed_dir, "dtype": "float32", "passes": 3, "experts": "packed"}
+    ids = torch.randint(0, 2000, (2, 24), generator=torch.Generator().manual_seed(3))
+    cache = packed_experts.UNPACKED
+    with torch.no_grad():
+        want = train_grpo.load_model(mc).eval()(ids).logits
+        assert not cache.items  # off unless asked for
+        cached = train_grpo.load_model({**mc, "expert_cache_gib": 0.001}).eval()
+        first = cached(ids).logits
+        # The budget is smaller than the experts this batch touches, so some were dropped.
+        assert 0 < cache.held <= cache.budget < 2**21
+        assert cache.held == sum(v.numel() * v.element_size() for v in cache.items.values())
+        assert torch.equal(first, want)
+        assert torch.equal(cached(ids).logits, want)
+    cache.reset()
+
+
 def test_a_dense_checkpoint_is_refused(tmp_path):
     tiny_checkpoint(str(tmp_path), packed=False)
     with pytest.raises(SystemExit, match="stored dense"):

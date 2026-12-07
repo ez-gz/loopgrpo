@@ -337,7 +337,7 @@ def load_model(mc: dict):
     config = AutoConfig.from_pretrained(mc["id"], revision=mc.get("revision"))
     set_passes(config, mc.get("passes"))
     dtype = getattr(torch, mc.get("dtype", "float32"))
-    if mc.get("experts", "dense") == "packed":  # 20 GB instead of 53: see packed_experts.py
+    if mc.get("experts", "dense") == "packed":  # 4 GB held instead of 53: see packed_experts.py
         from . import packed_experts
         model = packed_experts.load(mc, config, model_class(config))
     else:

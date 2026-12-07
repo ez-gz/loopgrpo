@@ -1,79 +1,59 @@
 #!/usr/bin/env bash
 # stack_check.sh: on the real weights, do Transformers and llama.cpp give the
-# same greedy answers? For a 64 GB Apple Silicon machine and no money.
+# same greedy answers? For an Apple Silicon machine and no money.
 #
 #   scripts/stack_check.sh
 #
-# 1. Transformers, experts left packed (about 24 GiB wired on the GPU), answers
-#    the config's held-out items at each pass count. Also records the loop flag,
-#    load time, memory and speed.
+# 1. Transformers, experts left packed in the checkpoint file, answers the
+#    config's held-out items at each pass count, one prompt at a time. Also
+#    records the loop flag, load time, memory and speed.
 # 2. llama.cpp (Q8_0) answers the same items.
 # 3. The two are compared item by item into results/phase3_prep/.
 #
 # The first run downloads the 20 GB checkpoint into the HF cache.
 # Raw rows stay in runs/stack_check (gitignored).
-# Env: CONFIG, LIMIT (held-out items per task, default 24), PASSES (default
+# Env: CONFIG, LIMIT (held-out items per task, default 8), PASSES (default
 # "1 3"), PORT, DEVICE (default mps), TIMEOUT_MIN for the Transformers step
-# (default 240), LOOPGRPO_MIN_FREE_PCT (available-memory floor, default 20),
-# NEED_GIB and TF_ARGS (extra flags for the Transformers step; for a dry run on
-# a tiny model).
+# (default 240), BATCH (prompts at once, default 1), CACHE_GIB of unpacked
+# experts kept on the GPU (default 8: use 3 on a 32 GB machine),
+# LOOPGRPO_MIN_FREE_PCT (see guarded.sh), NEED_GIB and TF_ARGS (extra flags for
+# the Transformers step; for a dry run on a tiny model).
+#
+# Measured on an M1 Max, 3 passes: the weights take 3.6 GiB and each prompt in
+# the batch about 8 more at 2,800 tokens (the model's attention is quadratic in
+# length). A 2,800-token prompt takes 112 s, then 5 s a token.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG="${CONFIG:-configs/phase4_draft.yaml}"
-LIMIT="${LIMIT:-24}"
+LIMIT="${LIMIT:-8}"
 PASSES="${PASSES:-1 3}"
 PORT="${PORT:-18431}"
 DEVICE="${DEVICE:-mps}"
 TIMEOUT_MIN="${TIMEOUT_MIN:-240}"
-FLOOR="${LOOPGRPO_MIN_FREE_PCT:-20}"
 RUN=runs/stack_check
 OUT=results/phase3_prep
 URL="http://127.0.0.1:$PORT"
-NEED_GIB="${NEED_GIB:-24}" # 16 packed experts + 4 for the rest + 4 for activations and the KV cache
+BATCH="${BATCH:-1}"
+CACHE_GIB="${CACHE_GIB:-8}"
+NEED_GIB="${NEED_GIB:-$((4 + CACHE_GIB + 9 * BATCH))}"
 mkdir -p "$RUN/logs" "$OUT"
 
 uv sync -q --group train
 PY=.venv/bin/python
 
-# Launch guard, as in launch_llamacpp.sh: GPU memory is wired, so a model that
-# does not fit in what is available now pushes everything else to swap.
-ram_gib=$(( $(sysctl -n hw.memsize 2>/dev/null || awk '/MemTotal/ {print $2 * 1024}' /proc/meminfo) >> 30 ))
-free_pct=$(scripts/mem_free_pct.sh)
-need_pct=$((NEED_GIB * 100 / ram_gib + FLOOR))
 disk_gib=$(df -Pk "${HF_HOME:-$HOME}" | awk 'NR == 2 {print int($4 / 1048576)}')
-echo "needs ${need_pct}% of ${ram_gib} GiB available, ${free_pct}% is; ${disk_gib} GiB of disk free" >&2
-if [ "$free_pct" -lt "$need_pct" ]; then
-  echo "refusing: $NEED_GIB GiB plus ${FLOOR}% headroom does not fit in available memory" >&2
-  exit 3
-fi
 if [ "$disk_gib" -lt 30 ]; then
   echo "refusing: the checkpoint is 20 GB and ${disk_gib} GiB of disk is free" >&2
   exit 3
 fi
 
-# 1. Transformers, under the memory watchdog and a time limit.
+# 1. Transformers, behind the launch guard, the memory watchdog and a time limit.
 # shellcheck disable=SC2086  # PASSES and TF_ARGS are word lists
-HF_HUB_DISABLE_TELEMETRY=1 $PY -m loopgrpo.stack_check tf --config "$CONFIG" --passes $PASSES \
-  --limit "$LIMIT" --device "$DEVICE" --out "$RUN" ${TF_ARGS:-} &
-pid=$!
-scripts/mem_watchdog.sh "$pid" "$FLOOR" &
-( # the time limit; ends by itself once the step has
-  end=$((SECONDS + TIMEOUT_MIN * 60))
-  while kill -0 "$pid" 2>/dev/null; do
-    if [ "$SECONDS" -ge "$end" ]; then
-      echo "time limit: stopping the Transformers step" >&2
-      kill "$pid"
-      break
-    fi
-    sleep 5
-  done
-) &
-rc=0
-wait "$pid" || rc=$?
-if [ "$rc" != 0 ]; then
-  echo "Transformers step exited $rc (143: stopped by the memory watchdog or the time limit)" >&2
-  exit "$rc"
-fi
+HF_HUB_DISABLE_TELEMETRY=1 scripts/guarded.sh "$NEED_GIB" "$TIMEOUT_MIN" \
+  $PY -m loopgrpo.stack_check tf --config "$CONFIG" --passes $PASSES \
+  --limit "$LIMIT" --batch-size "$BATCH" --device "$DEVICE" \
+  --set "model.expert_cache_gib=$CACHE_GIB" \
+  --out "$RUN" ${TF_ARGS:-}
 
 # 2. llama.cpp on the same items, one server per pass count.
 SERVER_PID=""
