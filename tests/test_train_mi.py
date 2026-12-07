@@ -72,6 +72,28 @@ def test_measuring_a_batch_gives_mi_where_the_cot_states_the_answer(tasks):
     assert s["chi2"] == pytest.approx(0.0, abs=1e-9) and s["cot_drift"] == 0.0
     lo, hi = train_mi.interval(m, "mi")[1:]
     assert lo - 1e-9 <= s["mi"] <= hi + 1e-9
+    # As a share of the entropy: nearly all of it, and none of it once masked.
+    assert train_mi.mi_share(m, masked=False)[0] == pytest.approx(s["mi"] / math.log(2))
+    assert 0.7 < train_mi.mi_share(m, masked=False)[0] <= 1.0
+    assert train_mi.mi_share(m)[0] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_the_repeat_config_is_the_6b_config_with_its_own_keys_on_top():
+    base = train_mi.load_config("configs/phase6b.yaml")
+    cfg = train_mi.load_config("configs/phase6d_repeat.yaml")
+    assert set(cfg) == set(base) and "base" not in cfg
+    assert (cfg["mi_reward"], cfg["mixed_only"], cfg["alpha"]) == ("masked", True, base["alpha"])
+    assert cfg["model"] == tinker_client.FREE and cfg["heldout"] == base["heldout"]
+    assert [t["n_items"] for t in cfg["train"]["tasks"]] == [400, 400]
+    assert cfg["checkpoint_every"] % cfg["eval_every"] == 0
+
+
+def test_the_share_of_entropy_is_undefined_when_no_answer_varies(tasks):
+    client, ts = tasks
+    m = train_mi.measure(client, client, ts, CFG, masked=True)
+    for g in m["groups"]:
+        g["answer_of"] = [0] * len(g["answer_of"])
+    assert all(math.isnan(x) for x in train_mi.mi_share(m))
 
 
 def test_advantages_sit_on_the_cot_and_the_answer_and_nowhere_else(tasks):

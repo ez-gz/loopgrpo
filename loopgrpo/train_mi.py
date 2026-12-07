@@ -261,6 +261,22 @@ def interval(m: dict, key: str, masked: bool = False) -> tuple:
     return cot.bootstrap(per, cot.mean)["value"]
 
 
+def mi_share(m: dict, masked: bool = True) -> tuple:
+    """The MI estimate as a share of answer entropy, with a 95% interval over
+    prompts: the summed per-turn estimates over the summed entropies of their
+    prompts' answers. Entropy is the ceiling on the estimate, so nats rise and
+    fall with how much the answers vary; the share says how much of what there
+    is to tell the CoTs do tell. NaN when no prompt's answers vary."""
+    per = [[(x["nats"], cot.answer_entropy(g["answer_of"])) for x in mi]
+           for g, mi in zip(m["groups"], m["masked" if masked else "mi"]) if mi]
+
+    def share(rows):
+        ceiling = sum(h for _, h in rows)
+        return sum(x for x, _ in rows) / ceiling if ceiling > 0 else float("nan")
+
+    return cot.bootstrap(per, share)["value"]
+
+
 def _datum(types, task: dict, row: dict, adv: list[float]):
     full = task["prompt"] + row["tokens"]
     pad = [0.0] * (len(task["prompt"]) - 1)
@@ -313,18 +329,28 @@ def train(args) -> None:
     ctrl = mo.NuPI(beta=cfg["beta_init"])
     per_step, t_run = cfg["prompts_per_step"], time.time()
 
-    def save(name: str, days: float) -> dict:
+    def save(name: str, days: float, state: bool) -> dict:
+        """Save the adapter on Tinker: the weights to sample from (1.4 GB) and,
+        with `state`, the training state to resume from (4.1 GB). Free storage
+        ends at 100 GB, and a session that reaches it is stopped."""
         ttl = int(86400 * days)
-        return {"sampler": tc.save_weights_for_sampler(name=name, ttl_seconds=ttl).result().path,
-                "state": tc.save_state(name=name, ttl_seconds=ttl).result().path}
+        saved = {"sampler": tc.save_weights_for_sampler(name=name, ttl_seconds=ttl).result().path}
+        if state:
+            saved["state"] = tc.save_state(name=name, ttl_seconds=ttl).result().path
+        return saved
 
     def evaluate(step: int, cur) -> None:
-        if cfg["checkpoint_ttl_days"]:
+        every = cfg["checkpoint_every"] or cfg["eval_every"]
+        if cfg["checkpoint_ttl_days"] and 0 < step < cfg["max_steps"] and step % every == 0:
             with (out / "checkpoints.jsonl").open("a") as fh:
                 fh.write(json.dumps({"step": step, **save(f"{cfg['name']}-s{step}",
-                                                          cfg["checkpoint_ttl_days"])}) + "\n")
+                                                          cfg["checkpoint_ttl_days"],
+                                                          state=False)}) + "\n")
         m = measure(cur, ref, held, cfg, masked=True)
         row = {"step": step, **stats(m)}
+        for name, masked in (("mi_share", False), ("masked_mi_share", True)):
+            row[name + "_ci"] = list(mi_share(m, masked))
+            row[name] = row[name + "_ci"][0]
         for name, key, masked in (("mi", "mi", False), ("masked_mi", "mi", True),
                                   ("accuracy", "reward", False), ("usable", "usable", False),
                                   ("whole_accuracy", "whole:reward", False)):
@@ -344,7 +370,8 @@ def train(args) -> None:
         print(f"eval {step}: whole accuracy {row['whole_accuracy']:.3f} (CoT "
               f"{row['whole_cot_tokens']:.0f} tokens), accuracy {row['accuracy']:.3f}, usable "
               f"{row['usable']:.2f}, "
-              f"MI {row['mi']:.3f}, masked MI {row['masked_mi']:.3f}, entropy "
+              f"MI {row['mi']:.3f}, masked MI {row['masked_mi']:.3f} "
+              f"({row['masked_mi_share']:.2f} of entropy), entropy "
               f"{row['answer_entropy']:.3f}, chi2 {row['chi2']:.4f}, drift {row['cot_drift']:.4f}, CoT "
               f"{row['cot_tokens']:.0f} tokens, {row['sample_s'] + row['score_s']:.0f} s", flush=True)
 
@@ -379,7 +406,7 @@ def train(args) -> None:
               flush=True)
     evaluate(cfg["max_steps"], cur)
     if cfg.get("save_ttl_days"):
-        saved = save(cfg["name"], cfg["save_ttl_days"])
+        saved = save(cfg["name"], cfg["save_ttl_days"], state=cfg["save_state"])
         (out / "adapter.json").write_text(json.dumps(saved) + "\n")
         print(f"adapter saved for {cfg['save_ttl_days']} days: {saved['sampler']}", flush=True)
     print(f"done in {time.time() - t_run:.0f} s", flush=True)

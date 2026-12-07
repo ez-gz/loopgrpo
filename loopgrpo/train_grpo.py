@@ -32,7 +32,11 @@ THINK_FALLBACK = "<think>"
 
 
 def load_config(path) -> dict:
-    return yaml.safe_load(Path(path).read_text())
+    """A YAML config. With `base: other.yaml` (a file beside it), that config
+    with this one's top-level keys in place of its own."""
+    cfg = yaml.safe_load(Path(path).read_text())
+    base = cfg.pop("base", None)
+    return load_config(Path(path).parent / base) | cfg if base else cfg
 
 
 def apply_overrides(cfg: dict, sets: list[str]) -> None:

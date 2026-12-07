@@ -34,8 +34,12 @@ init_from: null          # an adapter.json of an earlier run: start from it, and
 # cut_answer_tokens. See loopgrpo/train_mi.py for why.
 cut_fraction: 0.0
 cut_answer_tokens: 32
-checkpoint_ttl_days: 0   # above 0: also save the adapter at every evaluation, for this long
+# Tinker's free storage ends at 100 GB and a session that reaches it is stopped: sampler
+# weights are 1.4 GB a save, the training state another 4.1 GB.
+checkpoint_ttl_days: 0   # above 0: also save sampler weights during the run, for this long
+checkpoint_every: 0      # steps between those saves, a multiple of eval_every (0: every evaluation)
 save_ttl_days: 30        # keep the final adapter on Tinker this long (0: do not save)
+save_state: true         # with the final adapter, the training state a later run starts from
 train:
   seed_base: 70000       # Phase 6a measures on seeds from 60000, GRPO trains from 10000
   tasks:
