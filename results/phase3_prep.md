@@ -21,6 +21,7 @@ first paid step.
 | Real weights give sensible greedy answers | This Mac, 6 held-out items at 1 and 3 passes | Yes, after the scoring fix: 3 of 6 right at 1 pass, 5 of 6 at 3 passes. Every answer parses and stops after 3 or 4 tokens. Six items is a smoke test, not an accuracy figure |
 | A GRPO step runs end to end on the real weights: generation, real reward, loss, backward, held-out eval, adapter save | This Mac, BF16, experts packed, LoRA on attention only, 2 recheck_v2 prompts (780 tokens) with 4 samples each | Runs, 29 minutes for the step. Neither group had mixed reward (0 of 8 samples right, 7 of 8 parsed), so the loss was zero and nothing changed. Phase 1b has about half of 8-sample groups mixed on this bank, so two groups of 4 without signal is unremarkable |
 | An update on the real weights is finite and changes the model | The same step with a coin-flip reward, which guarantees mixed reward | Pass: largest weight change 1.0e-5, every weight finite, held-out KL from the base model 0.0 before and 0.0044 after, held-out answer still right |
+| A saved adapter reloads and reproduces the trainer's result | This Mac, the adapter from the coin-flip step, loaded into a fresh process with `stack_check tf --adapter --like` | Pass: same answer, and the same KL from the base model to every digit (0.004418046455612057). Attention LoRA only; expert LoRA needs the dense load |
 | Gradient checkpointing is effective through the trainer | Tiny model, GPU box | Pass: peak GPU memory 4.4 GB with it, 10.1 GB without, on the same run |
 | Transformers and llama.cpp give the same greedy answers on the same items | 64 GB machine | Queued (`stack_check`), not run yet |
 
@@ -148,7 +149,10 @@ then.
 - The dense load in BF16 on CUDA, and its real memory.
 - Memory and speed with LoRA rank 16 on attention and experts at 1, 3 and 5 passes.
 - The 30-step run: no NaNs, reward not falling, at least 30% of groups with signal at every step.
-- Whether a saved adapter with expert LoRA reloads and reproduces its answers.
+- Whether a saved adapter with expert LoRA reloads and reproduces its answers. The command is
+  the one already checked with attention LoRA on the Mac: `stack_check tf --experts dense
+  --adapter runs/NAME/adapter --like runs/NAME/heldout_samples/stepN.jsonl`. It is also Gate 3's
+  zero-update check, on the adapter of a `--zero-reward` run.
 - On Modal itself: the image build, the driver against the CUDA 13 build of torch, and the
   weights cache on a volume.
 

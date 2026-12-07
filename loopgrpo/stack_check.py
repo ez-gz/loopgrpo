@@ -13,6 +13,13 @@ temperature 0, and the answers are compared item by item.
 `tf` loads the model with packed experts (packed_experts.py), so it fits a Mac,
 and also records that the pass count changes the logits. Raw rows stay under
 runs/; `compare` writes the summary to commit.
+
+`tf` is also the path that reloads a saved adapter. `--adapter DIR` puts it on
+the model, and `--like ROWS` scores exactly the items of another run's rows
+(a trainer's heldout_samples/stepN.jsonl) and counts identical answers:
+
+    python -m loopgrpo.stack_check tf --config CONFIG --passes 3 --out runs/reload \
+        --adapter runs/NAME/adapter --like runs/NAME/heldout_samples/step300.jsonl
 """
 import argparse
 import csv
@@ -35,17 +42,28 @@ def config(args) -> dict:
     return cfg
 
 
+def heldout(cfg: dict) -> list[dict]:
+    train = T.build_records(cfg["train"]["tasks"], cfg["train"]["seed_base"], cfg["seed"])
+    return T.heldout_records(cfg, train)
+
+
 def records(cfg: dict, limit: int) -> list[dict]:
     """The config's held-out items, the first `limit` of each task."""
-    train = T.build_records(cfg["train"]["tasks"], cfg["train"]["seed_base"], cfg["seed"])
     by_entry = defaultdict(list)
-    for r in T.heldout_records(cfg, train):
+    for r in heldout(cfg):
         by_entry[r["entry"]].append(r)
     return [r for rs in by_entry.values() for r in rs[:limit]]
 
 
 def sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def agreement(scored: list[dict], like: dict[str, dict]) -> dict:
+    """How many of `scored` give the answer the same item has in `like`."""
+    same = sum(r["answer_text"].strip() == like[r["item_id"]]["answer_text"].strip()
+               for r in scored)
+    return {"n": len(scored), "same_answer": same}
 
 
 def write(path: Path, rows: list[dict], meta: dict) -> None:
@@ -66,9 +84,19 @@ def tf(args) -> None:
         tok.pad_token = tok.eos_token
     m = T.find_markers(tok)
     T.check_markers(tok, m, cfg.get("chat_template_kwargs") or {})
-    rows = T.to_rows(records(cfg, args.limit), tok, cfg.get("chat_template_kwargs") or {})
+    recs, like = records(cfg, args.limit), None
+    if args.like:
+        like = {r["item_id"]: r for r in map(json.loads, Path(args.like).read_text().splitlines())}
+        recs = [r for r in heldout(cfg) if r["item"]["item_id"] in like]
+        if len(recs) != len(like):
+            raise SystemExit(f"--like: {len(like)} items, {len(recs)} of them in this config's "
+                             "held-out set: pass the run's --set overrides")
+    rows = T.to_rows(recs, tok, cfg.get("chat_template_kwargs") or {})
     t0 = time.time()
     model = T.load_model(mc).to(args.device).eval()
+    if args.adapter:
+        import peft
+        model = peft.PeftModel.from_pretrained(model, args.adapter).eval()
     load_s = time.time() - t0
     runcard.write(Path(args.out) / "runcard.json", kind="stack_check", passes=args.passes,
                   seed=cfg["seed"], config=cfg | {"limit": args.limit, "experts": args.experts})
@@ -93,14 +121,17 @@ def tf(args) -> None:
         T.set_passes(model.config, p)
         t0 = time.time()
         dump = Path(args.out) / f"tf_p{p}.raw.jsonl"
-        T.evaluate(model, tok, rows, m, max_new_tokens=cfg["grpo"]["max_completion_length"],
-                   batch_size=args.batch_size, dump=dump)
+        res = T.evaluate(model, tok, rows, m, max_new_tokens=cfg["grpo"]["max_completion_length"],
+                         batch_size=args.batch_size, dump=dump)
         by_id = {r["item_id"]: r for r in rows}
         scored = [{**json.loads(line), "passes": p} for line in dump.read_text().splitlines()]
         for r in scored:
             r["prompt_sha"] = sha(by_id[r["item_id"]]["prompt"])
         dump.unlink()
-        write(Path(args.out) / f"tf_p{p}.jsonl", scored, {
+        extra = {"adapter": args.adapter, "kl_from_base": res.get("kl")} if args.adapter else {}
+        if like:
+            extra["like"] = {"rows": args.like, **agreement(scored, like)}
+        write(Path(args.out) / f"tf_p{p}.jsonl", scored, extra | {
             "stack": "transformers", "experts": args.experts, "passes": p, "n": len(scored),
             "device": args.device, "dtype": mc.get("dtype"), "load_s": round(load_s),
             "eval_s": round(time.time() - t0), "memory_gib": held_gb(), "loop_flag": flag,
@@ -185,6 +216,8 @@ def main(argv=None) -> None:
             p.add_argument("--device", default="mps")
             p.add_argument("--experts", default="packed", choices=["packed", "dense"])
             p.add_argument("--batch-size", type=int, default=8)
+            p.add_argument("--adapter", help="a saved LoRA adapter to put on the model")
+            p.add_argument("--like", help="score the items of these rows and count identical answers")
         else:
             p.add_argument("--server", required=True)
     p = sub.add_parser("compare")
