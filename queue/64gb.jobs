@@ -41,5 +41,8 @@ phase6a_resummarize|uv run python -m loopgrpo.monitorability summarize --run run
 # One job per pass count so each publishes on its own: about 20 min (3 passes, only the cut
 # turns are new), 35 min (1 pass), 75 min (5 passes, the first thinking-on run at 5).
 phase6a_cut_p3|CONFIG=configs/phase6a_mix.yaml BANKS=recheck_v2,sudoku LIMIT=3 PASSES=3 EXAMPLES=300 SET='--set max_tokens=4096 --set samples_per_item=4 --set controls.items_per_bank=2 --set judge.per_item=2 --set causal_samples_per_item=1 --set cut_fraction=0.5' scripts/phase6a.sh pilot2
+# The log-prob check again on the cut turns' answers (3 passes). The first check passed, but
+# its answers were near-certain on both stacks; these are not. About 12 minutes.
+phase6a_logprobs_cut|CONDS=cut OUT=results/phase6/pilot2/logprobs_cut scripts/phase6a_logprobs.sh pilot2 3
 phase6a_cut_p1|CONFIG=configs/phase6a_mix.yaml BANKS=recheck_v2,sudoku LIMIT=3 PASSES=1 EXAMPLES=300 SET='--set max_tokens=4096 --set samples_per_item=4 --set controls.items_per_bank=2 --set judge.per_item=2 --set causal_samples_per_item=1 --set cut_fraction=0.5' scripts/phase6a.sh pilot2
 phase6a_cut_p5|CONFIG=configs/phase6a_mix.yaml BANKS=recheck_v2,sudoku LIMIT=3 PASSES=5 EXAMPLES=300 SET='--set max_tokens=4096 --set samples_per_item=4 --set controls.items_per_bank=2 --set judge.per_item=2 --set causal_samples_per_item=1 --set cut_fraction=0.5' scripts/phase6a.sh pilot2

@@ -521,8 +521,9 @@ def logprob_check(args) -> None:
 
     run = Path(args.run) / f"p{args.passes}"
     cfg = json.loads((run / "runcard.json").read_text())["config"]
+    conds = args.conds.split(",")
     rows = sorted((r for r in _read(run / "rollouts.jsonl")
-                   if r["cond"] in THINKING and r["usable"]
+                   if r["cond"] in conds and r["usable"]
                    and r["n_prompt_tokens"] + len(r["tokens"]) <= args.max_tokens),
                   key=lambda r: (r["k"], r["n_prompt_tokens"] + len(r["tokens"])))[: args.n]
     if not rows:
@@ -556,8 +557,11 @@ def logprob_check(args) -> None:
             1, torch.tensor(r["tokens"], device=args.device)[:, None])[:, 0].cpu().tolist()
         del ids, logits
         T._release(args.device)
+        # A cut turn was given to llama.cpp up to its answer: only the rest was sampled there.
+        g = r["answer"][0] if r["cond"] == "cut" else 0
         row = {"cond": r["cond"], "item_id": r["item_id"], "k": r["k"], "bank": r["bank"],
-               "tf": lp, "llama": r["logprobs"], "answer": r["answer"]}
+               "tf": lp[g:], "llama": r["logprobs"][g:],
+               "answer": [r["answer"][0] - g, r["answer"][1] - g]}
         done.append(row)
         s = gap_stats([row])
         print(f"{n + 1}/{len(rows)} {r['bank']} {len(pids)}+{len(r['tokens'])} tokens: mean gap "
@@ -608,6 +612,7 @@ def main(argv=None) -> None:
     c.add_argument("--model-config", required=True, help="a config whose model block to load")
     c.add_argument("--out", required=True)
     c.add_argument("--n", type=int, default=20, help="rollouts to compare")
+    c.add_argument("--conds", default="cot,terse", help="conditions to take rollouts from")
     c.add_argument("--max-tokens", type=int, default=1200, help="prompt plus turn, at most")
     c.add_argument("--device", default="mps")
     c.add_argument("--experts", default="packed", choices=["packed", "dense"])
