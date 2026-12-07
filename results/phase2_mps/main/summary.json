@@ -1,0 +1,30 @@
+{
+  "name": "phase2_small",
+  "steps": 200,
+  "max_weight_change": 0.0010140743106603622,
+  "no_signal_mean": 0.695,
+  "train_reward_first10": 0.1375,
+  "train_reward_last10": 0.7125,
+  "heldout_first": {
+    "step": 0,
+    "reward": 0.13,
+    "n": 200,
+    "thinking_after_answer": 0.0,
+    "shot_echo": 0.605,
+    "clean": 1.0,
+    "kl_first_token": 0.0,
+    "reward/recheck_short": 0.01,
+    "reward/sudoku_4x4": 0.25
+  },
+  "heldout_last": {
+    "step": 200,
+    "reward": 0.755,
+    "n": 200,
+    "thinking_after_answer": 0.0,
+    "shot_echo": 0.44,
+    "clean": 1.0,
+    "kl_first_token": 3.6328514017580638e-06,
+    "reward/recheck_short": 0.93,
+    "reward/sudoku_4x4": 0.58
+  }
+}

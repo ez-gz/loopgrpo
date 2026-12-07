@@ -1,0 +1,31 @@
+{
+  "name": "phase2_small_zero_reward",
+  "steps": 1,
+  "max_weight_change": 0.0,
+  "no_signal_mean": 1.0,
+  "train_reward_first10": 0.0,
+  "train_reward_last10": 0.0,
+  "heldout_first": {
+    "step": 0,
+    "reward": 0.0,
+    "n": 8,
+    "thinking_after_answer": 0.0,
+    "shot_echo": 0.5,
+    "clean": 1.0,
+    "kl_first_token": 0.0,
+    "reward/recheck_short": 0.0,
+    "reward/sudoku_4x4": 0.0
+  },
+  "heldout_last": {
+    "step": 1,
+    "reward": 0.0,
+    "n": 8,
+    "thinking_after_answer": 0.0,
+    "shot_echo": 0.5,
+    "clean": 1.0,
+    "kl_first_token": 0.0,
+    "reward/recheck_short": 0.0,
+    "reward/sudoku_4x4": 0.0
+  },
+  "passed": true
+}
