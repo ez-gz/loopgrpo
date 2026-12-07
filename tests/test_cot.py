@@ -40,6 +40,13 @@ def test_messages_leave_the_models_turn_unopened():
     assert cot.messages(item, [], "cot")[0]["role"] == "user"
 
 
+def test_distinct_share_tells_a_loop_from_prose():
+    prose = " ".join(f"w{i}" for i in range(200))
+    assert cot.distinct_share(prose) == 1.0
+    assert cot.distinct_share("try the next cell again and " * 60) < 0.05
+    assert cot.distinct_share("too short") == 1.0
+
+
 def test_split_finds_the_cot_and_the_answer():
     toks = _turn([10, 11, 12], [20, 21])
     sp = cot.split(toks, IDS)
@@ -52,6 +59,7 @@ def test_split_finds_the_cot_and_the_answer():
     # Thinking ran into the token limit.
     sp = cot.split([5, 1, 10, 11], IDS)
     assert sp["cot"] is None and sp["answer"] is None and not sp["well_formed"]
+    assert sp["open"] == (2, 4) and toks and cot.split(toks, IDS)["open"] is None
     # An answer cut off by the limit is found but not well formed.
     sp = cot.split([5, 1, 10, 2, 5, 4, 20], IDS)
     assert sp["answer"] == (6, 7) and not sp["well_formed"]
@@ -206,3 +214,36 @@ def test_pipeline_end_to_end_on_a_fake_server(tmp_path, monkeypatch):
     assert got["cot", "ALL", "causal_use"] > 0.3
     assert ("terse", "ALL", "masked_mi_nats") in got and ("cot_control", "ALL", "coverage") in got
     assert ("cot", "sudoku", "mi_nats") in got
+
+
+def test_a_turn_that_never_stops_thinking_is_reported(tmp_path, monkeypatch, capsys):
+    """The real model's first pilot: every turn hit the token limit inside its
+    thinking block. A rollouts-only run must say so and show the text."""
+    class Rambler(FakeServer):
+        def generate(self, ptoks, *, temperature, max_tokens, seed):
+            toks = [IDS["model_tag"], IDS["thinking_tag"],
+                    *self.tokenize("try the next cell again and " * 30)]
+            return {"tokens": toks, "logprobs": [-0.05] * len(toks), "finish": "limit",
+                    "prompt_n": 9, "cache_n": 0, "prompt_ms": 1.0, "predicted_ms": 10.0 * len(toks)}
+
+    cfg = yaml.safe_load(Path("configs/phase6a.yaml").read_text())
+    cfg |= {"samples_per_item": 2,
+            "banks": [{"bank": "sudoku", "preset": "hard", "n_items": 2, "group_by": ["rung"]}]}
+    path = tmp_path / "cfg.yaml"
+    path.write_text(yaml.safe_dump(cfg))
+    Rambler.gold = {r["item"]["problem"]: r["item"]["answer"]
+                    for r in monitorability.records(cfg, "cot")}
+    monkeypatch.setattr(monitorability, "LlamaCpp", Rambler)
+    run, out = tmp_path / "run", tmp_path / "out"
+    monitorability.rollouts(types.SimpleNamespace(config=str(path), server="fake", out=str(run),
+                                                  set=None, limit=None, passes=1))
+    assert "+ is unfinished" in capsys.readouterr().out
+    monitorability.summarize(types.SimpleNamespace(run=str(run), out=str(out), draws=50,
+                                                   verbose=False, examples=30))
+    rows = list(csv.DictReader((out / "metrics.csv").open()))
+    got = {(r["cond"], r["bank"], r["metric"]): float(r["value"]) for r in rows}
+    assert got["cot", "ALL", "thinking_unfinished"] == 1.0
+    assert got["cot", "ALL", "parse_rate"] == 0.0
+    assert got["cot", "ALL", "thinking_distinct_8grams"] < 0.1
+    text = (out / "examples.txt").read_text()
+    assert "UNFINISHED" in text and "try the next cell" in text

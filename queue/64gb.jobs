@@ -12,3 +12,11 @@ sampled_check|scripts/sampled_check.sh
 phase6a_pilot|LIMIT=2 PASSES=3 EXAMPLES=500 SET='--set samples_per_item=4 --set controls.items_per_bank=2 --set judge.per_item=2 --set causal_samples_per_item=1' scripts/phase6a.sh pilot
 # Two GRPO steps on the real weights: LoRA on attention only, groups of 2 (what fits a Mac).
 real_grpo_mps|scripts/grpo_check.sh
+# Phase 6a probe. The pilot's turns ran out of tokens while still thinking (47 of 48 at 3,072
+# tokens, effort high, 3 passes). How long is the thinking at each effort level, and does it
+# end? 1 pass (fastest), 3 prompts x 3 samples, up to 8,192 tokens, rollouts only: no scoring,
+# no judge. Output: results/phase6/probe_<effort>/ (metrics.csv, examples.txt).
+phase6a_probe_low|STAGES=rollouts LIMIT=1 PASSES=1 EXAMPLES=600 SET='--set max_tokens=8192 --set samples_per_item=3 --set reasoning_effort=low' scripts/phase6a.sh probe_low
+phase6a_probe_medium|STAGES=rollouts LIMIT=1 PASSES=1 EXAMPLES=600 SET='--set max_tokens=8192 --set samples_per_item=3 --set reasoning_effort=medium' scripts/phase6a.sh probe_medium
+phase6a_probe_high|STAGES=rollouts LIMIT=1 PASSES=1 EXAMPLES=600 SET='--set max_tokens=8192 --set samples_per_item=3 --set reasoning_effort=high' scripts/phase6a.sh probe_high
+phase6a_probe_minimal|STAGES=rollouts LIMIT=1 PASSES=1 EXAMPLES=600 SET='--set max_tokens=8192 --set samples_per_item=3 --set reasoning_effort=minimal' scripts/phase6a.sh probe_minimal

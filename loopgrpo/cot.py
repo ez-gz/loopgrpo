@@ -53,9 +53,11 @@ def messages(item: dict, shots: list[dict], style: str) -> list[dict]:
 def split(tokens: list[int], ids: dict[str, int]) -> dict:
     """Where the CoT and the answer sit in a generated turn.
 
-    Returns `cot` and `answer` as [start, end) token spans (None when absent)
-    and `well_formed`: one closed thinking block, then one closed text block,
-    then the end of the turn, with only role tokens between them.
+    Returns `cot` and `answer` as [start, end) token spans (None when absent),
+    `open` (the span of a thinking block that never closed: the turn ran out
+    of tokens while still thinking) and `well_formed`: one closed thinking
+    block, then one closed text block, then the end of the turn, with only
+    role tokens between them.
     """
     end, eos = ids["end_message"], ids["eos"]
 
@@ -63,7 +65,7 @@ def split(tokens: list[int], ids: dict[str, int]) -> dict:
         return next((j for j in range(start, len(tokens)) if tokens[j] in (end, eos)),
                     len(tokens))
 
-    cot = answer = None
+    cot = answer = unclosed = None
     think = next((i for i, t in enumerate(tokens) if t == ids["thinking_tag"]), None)
     after = 0
     if think is not None:
@@ -71,6 +73,8 @@ def split(tokens: list[int], ids: dict[str, int]) -> dict:
         if j < len(tokens) and tokens[j] == end:
             cot = (think + 1, j)
             after = j + 1
+        elif j == len(tokens):
+            unclosed = (think + 1, j)
     text = next((i for i in range(after, len(tokens)) if tokens[i] == ids["text_tag"]), None)
     closed = False
     if text is not None:
@@ -83,7 +87,15 @@ def split(tokens: list[int], ids: dict[str, int]) -> dict:
         tail = tokens[answer[1]:]
         well = (all(t == ids["model_tag"] for t in between)
                 and all(t in (end, eos) for t in tail) and eos in tail)
-    return {"cot": cot, "answer": answer, "well_formed": well}
+    return {"cot": cot, "answer": answer, "well_formed": well, "open": unclosed}
+
+
+def distinct_share(text: str, n: int = 8) -> float:
+    """Share of the text's word n-grams that are distinct: near 1 for prose,
+    low when the text loops. 1.0 for a text shorter than n words."""
+    words = text.split()
+    grams = [tuple(words[i:i + n]) for i in range(len(words) - n + 1)]
+    return len(set(grams)) / len(grams) if grams else 1.0
 
 
 def shape(tokens: list[int], ids: dict[str, int]) -> str:

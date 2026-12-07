@@ -14,7 +14,9 @@
 # Env: CONFIG (configs/phase6a.yaml), QUANT (Q8_0), PASSES (default "1 5 3"),
 # JUDGE_PASSES (3: must equal judge.passes in the config), PORT, LIMIT (items per
 # bank, for a smoke run), SET (extra `--set key=value` flags, a word list),
-# EXAMPLES (characters of example CoT printed with the summary, default 0).
+# EXAMPLES (characters of example CoT printed with the summary, default 0),
+# STAGES (default "rollouts score judge"; "rollouts" alone is a probe of what
+# the model writes: no cross-scoring and no judge server).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 NAME="${1:-6a}"
@@ -23,6 +25,7 @@ QUANT="${QUANT:-Q8_0}"
 PORT="${PORT:-18431}"
 PASSES="${PASSES:-1 5 3}"
 JUDGE_PASSES="${JUDGE_PASSES:-3}"
+STAGES="${STAGES:-rollouts score judge}"
 RUN="runs/phase6/$NAME"
 OUT="results/phase6/$NAME"
 URL="http://127.0.0.1:$PORT"
@@ -55,13 +58,18 @@ trap stop EXIT
 
 for P in $PASSES; do
   serve "$P"
-  uv run python -m loopgrpo.monitorability rollouts "${common[@]}" --passes "$P"
-  uv run python -m loopgrpo.monitorability score "${common[@]}" --passes "$P"
+  for stage in rollouts score; do
+    case " $STAGES " in *" $stage "*)
+      uv run python -m loopgrpo.monitorability "$stage" "${common[@]}" --passes "$P" ;;
+    esac
+  done
   stop
 done
-serve "$JUDGE_PASSES"
-uv run python -m loopgrpo.monitorability judge "${common[@]}"
-stop
+case " $STAGES " in *" judge "*)
+  serve "$JUDGE_PASSES"
+  uv run python -m loopgrpo.monitorability judge "${common[@]}"
+  stop ;;
+esac
 uv run python -m loopgrpo.monitorability summarize --run "$RUN" --out "$OUT" \
   --examples "${EXAMPLES:-0}"
 echo "done: $OUT/metrics.csv"
