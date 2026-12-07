@@ -1,0 +1,2 @@
+{"step": 0, "reward": 0.6666666666666666, "n": 6, "thinking_after_answer": 0.0, "shot_echo": 0.16666666666666666, "clean": 1.0, "kl": 0.0, "reward/recheck_v2": 0.5, "reward/recon": 1.0, "reward/sudoku": 1.0}
+{"step": 2, "reward": 0.6666666666666666, "n": 6, "thinking_after_answer": 0.0, "shot_echo": 0.16666666666666666, "clean": 1.0, "kl": 0.0, "reward/recheck_v2": 0.5, "reward/recon": 1.0, "reward/sudoku": 1.0}

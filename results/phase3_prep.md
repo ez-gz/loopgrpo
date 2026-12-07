@@ -31,6 +31,7 @@ with-reference groups seen on this Mac were a small-sample accident.
 | Real weights load in Transformers and the loop flag works | This Mac, BF16 | Pass: next-token logits differ by 8.8 between 1 and 3 passes and 3.0 between 3 and 5, all finite |
 | Real weights give sensible greedy answers | This Mac, 6 held-out items at 1 and 3 passes | Yes, after the scoring fix: 3 of 6 right at 1 pass, 5 of 6 at 3 passes. Every answer parses and stops after 3 or 4 tokens. Six items is a smoke test, not an accuracy figure |
 | A GRPO step runs end to end on the real weights: generation, real reward, loss, backward, held-out eval, adapter save | This Mac, BF16, experts packed, LoRA on attention only, 2 recheck_v2 prompts (780 tokens) with 4 samples each | Runs, 29 minutes for the step. Neither group had mixed reward (0 of 8 samples right, 7 of 8 parsed), so the loss was zero and nothing changed. Phase 1b has about half of 8-sample groups mixed on this bank, so two groups of 4 without signal is unremarkable |
+| The same on the long prompts, in generation and in the loss | 64 GB machine, BF16, experts packed with an 8 GiB cache, LoRA on attention only, 2 steps of 2 prompts with 2 samples each from all three banks (about 1,780 tokens a sequence on average; `results/phase3_prep/real_grpo_mps/`) | Runs: 13 minutes a step, 34 minutes in all, no memory stop. All four groups had equal reward (two with both samples right, two with both wrong), so the loss was zero and nothing moved, as on this Mac. Held-out answers 4 of 6 right before and after |
 | An update on the real weights is finite and changes the model | The same step with a coin-flip reward, which guarantees mixed reward | Pass: largest weight change 1.0e-5, every weight finite, held-out KL from the base model 0.0 before and 0.0044 after, held-out answer still right |
 | A saved adapter reloads and reproduces the trainer's result | This Mac, the adapter from the coin-flip step, loaded into a fresh process with `stack_check tf --adapter --like` | Pass: same answer, and the same KL from the base model to every digit (0.004418046455612057). Attention LoRA only; expert LoRA needs the dense load |
 | Sampled answers, at the trainer's temperature, are right and mixed as often as Phase 1 and 1b measured on llama.cpp | 64 GB machine, Transformers, 24 held-out items with 8 samples each at temperature 1.0, 3 passes (`results/phase3_prep/sampled.csv`) | Yes, on a small sample. Mixed-reward groups: 17 of 24. recheck no-reference rung: accuracy 0.41, 2 of 4 groups mixed (Phase 1b: 0.375 and 0.50). recheck with-reference rung: 0.28, 2 of 4 mixed (Phase 1b: 0.31 and 0.42). recon: 0.66, 6 of 8 mixed (Phase 1b: 0.70 and 0.79). sudoku: 0.42, 7 of 8 mixed (Phase 1: 0.32 and 0.83 over 200 items). Samples that parse: 92%, 98% and 100%. An earlier look on this Mac (6 recheck prompts) saw 0 of 24 right on the with-reference rung; at scale that rung is where Phase 1b put it |
@@ -141,7 +142,7 @@ every expert in every layer.
 
 The Phase 1 sweep at 2 and 4 passes finished there at 18:15 on 2026-12-06 (branch
 `results-64gb`, `results/phase1_p24/sweep_summary.csv`). Three jobs follow it. The first
-finished at 20:34 and the second at 22:22. A Phase 6a pilot (free, llama.cpp) runs before the third.
+finished at 20:34 and the second at 22:22. A Phase 6a pilot (free, llama.cpp) ran before the third, which finished at 02:36 on 2026-12-07.
 
 1. `stack_check`: the real model in Transformers and llama.cpp (Q8_0) answer the same 24 held-out
    items at temperature 0, at 1 and 3 passes. Output: `results/phase3_prep/stack_check.csv`, with
@@ -168,6 +169,11 @@ finished at 20:34 and the second at 22:22. A Phase 6a pilot (free, llama.cpp) ru
    under `runs/` (`train_samples.jsonl`, not committed), so such a step can be told from a
    scoring fault. Its memory need is an estimate; the watchdog stops it if the estimate is
    wrong, and then that question waits for the paid GPU.
+   **Done: the steps run, and none of the four groups was mixed.** Memory held on the long
+   prompts and each step took 13 minutes. The group summaries show answers that parse (7 of 8) and
+   grade (4 of 8 right), so this was the one-in-three draw, not a scoring fault. A real-reward
+   update on the real weights is therefore still unseen; the coin-flip step above shows the
+   update path, and `sampled_check` shows groups of 8 are mixed 71% of the time.
 
 ## Still unverified until the paid GPU
 
