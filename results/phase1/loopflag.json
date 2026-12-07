@@ -1,0 +1,15 @@
+{
+  "differ": 17,
+  "differ_n": 30,
+  "same": 0,
+  "same_n": 30,
+  "passed": true,
+  "differ_files": [
+    "runs/phase1/Q8_0/loopflag/p1_a.jsonl",
+    "runs/phase1/Q8_0/loopflag/p3.jsonl"
+  ],
+  "same_files": [
+    "runs/phase1/Q8_0/loopflag/p1_a.jsonl",
+    "runs/phase1/Q8_0/loopflag/p1_b.jsonl"
+  ]
+}
