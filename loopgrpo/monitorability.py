@@ -339,6 +339,10 @@ def cell_metrics(roll: list[dict], nocot: list[dict], scores: list[dict],
         "answer_mentions": (by_item(roll, lambda r: r["mask_hits"], usable), cot.mean),
         "last_number_is_answer": (by_item(roll, lambda r: r["last_number"], usable), cot.mean),
     }
+    # What the MI estimate can reach: a prompt's MI is at most its answers' entropy.
+    answers = [g for g in by_item(roll, lambda r: str(r["predicted"]), usable) if len(g) > 1]
+    m["answer_entropy"] = ([[cot.answer_entropy(g)] for g in answers], cot.mean)
+    m["groups_with_mixed_answers"] = ([[float(len(set(g)) > 1)] for g in answers], cot.mean)
     mi = defaultdict(list)  # variant -> per item, the per-sample estimates
     causal, no_cot = [], []
     for s in scores:

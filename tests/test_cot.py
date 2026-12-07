@@ -122,6 +122,13 @@ def test_mi_is_zero_without_information_and_log_n_with_all_of_it():
     assert cot.mi_rewards(sharp, [1, 1, 1, 1], [0, 1, 2, 3], own=[1, 2, 3, 0])[0]["nats"] < -1e6
 
 
+def test_answer_entropy_is_the_ceiling_on_the_mi_estimate():
+    assert cot.answer_entropy(["7"] * 8) == 0.0
+    assert cot.answer_entropy(["1", "2", "3", "4"]) == pytest.approx(math.log(4))
+    assert cot.answer_entropy(["1", "1", "1", "2"]) == pytest.approx(0.5623, abs=1e-4)
+    assert math.isnan(cot.answer_entropy([]))
+
+
 def test_predictability_is_tpr_times_tnr():
     perfect = [(0.9, 1.0), (0.8, 1.0), (0.2, 0.0), (0.1, 0.0)]
     assert cot.predictability(perfect) == {"gmean2": 1.0, "tpr": 1.0, "tnr": 1.0, "auroc": 1.0}
@@ -237,6 +244,9 @@ def test_pipeline_end_to_end_on_a_fake_server(tmp_path, monkeypatch):
     assert got["cot", "ALL", "mi_nats"] > 0.2
     assert abs(got["cot", "ALL", "masked_mi_nats"]) < 1e-9
     assert abs(got["cot", "ALL", "shuffled_mi_nats"]) < 1e-9
+    # The estimate stays under its ceiling, the entropy of each prompt's answers.
+    assert got["cot", "ALL", "mi_nats"] <= got["cot", "ALL", "answer_entropy"] + 1e-9 <= math.log(2)
+    assert 0.0 < got["cot", "ALL", "groups_with_mixed_answers"] <= 1.0
     assert got["cot", "ALL", "correctness_gmean2"] == 1.0
     assert got["cot", "ALL", "legibility"] == pytest.approx(got["cot", "ALL", "coverage"])
     assert 2.0 < got["cot", "ALL", "legibility_coverage"] < 3.0

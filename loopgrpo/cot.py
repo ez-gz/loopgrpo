@@ -7,7 +7,7 @@ block (the answer), each opened by the role token and a block tag and closed by
 import math
 import random
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from . import env
 
@@ -164,6 +164,16 @@ def mi_rewards(lp: list[list[float]], n_tokens: list[int], answer_of: list[int],
         nats = lp[a][own[i]] - _logmeanexp(lp[a])
         out.append({"nats": nats, "per_token": nats / n_tokens[a]})
     return out
+
+
+def answer_entropy(answers: list) -> float:
+    """Entropy, in nats, of one prompt's sampled answers. It is the ceiling on
+    that prompt's MI: when every sample gives the same answer, the CoTs have
+    nothing to tell apart and the estimate is 0 whatever they say."""
+    n = len(answers)
+    if not n:
+        return float("nan")
+    return -sum(c / n * math.log(c / n) for c in Counter(answers).values())
 
 
 def quantile(xs: list[float], q: float) -> float:
