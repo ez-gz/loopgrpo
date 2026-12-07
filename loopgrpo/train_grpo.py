@@ -461,6 +461,10 @@ def train(args) -> None:
         held_recs = held_recs[: args.heldout_limit]
     held = to_rows(held_recs, tok, tk)
     print(f"{len(rows)} training items, {len(held)} held-out; markers {m.cut}", flush=True)
+    # Memory follows prompt length, and the banks differ threefold: say it up front.
+    lens = sorted(len(tok(r["prompt"])["input_ids"]) for r in rows[:96])
+    print(f"prompt tokens, first {len(lens)} training items: shortest {lens[0]}, "
+          f"median {lens[len(lens) // 2]}, longest {lens[-1]}", flush=True)
 
     # Expert LoRA rebuilds each expert stack once per layer call under grouped_mm,
     # but once per routed expert under eager, which the library falls back to
