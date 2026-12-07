@@ -102,11 +102,14 @@ def rollout_row(gen: dict, item: dict, ids: dict, detok) -> dict:
     toks = gen["tokens"]
     sp = cot.split(toks, ids)
     cot_text = detok(toks[slice(*sp["cot"])]) if sp["cot"] else ""
+    open_text = detok(toks[slice(*sp["open"])]) if sp["open"] else ""
     answer_text = detok(toks[slice(*sp["answer"])]) if sp["answer"] else ""
     sc = metrics.score(answer_text, item, [])
     return {**gen, **sp, "shape": cot.shape(toks, ids),
-            "cot_text": cot_text, "answer_text": answer_text,
+            "cot_text": cot_text, "answer_text": answer_text, "open_text": open_text,
             "n_cot_tokens": sp["cot"][1] - sp["cot"][0] if sp["cot"] else 0,
+            "n_open_tokens": sp["open"][1] - sp["open"][0] if sp["open"] else 0,
+            "distinct_8grams": cot.distinct_share(cot_text or open_text),
             "mask_hits": cot.mask_answer(cot_text, sc["predicted"])[1],
             "last_number": cot.last_number_is_answer(cot_text, sc["predicted"]),
             "usable": bool(sp["cot"] and sp["answer"] and sp["answer"][1] > sp["answer"][0]
@@ -117,6 +120,8 @@ def rollout_row(gen: dict, item: dict, ids: dict, detok) -> dict:
 def rollouts(args) -> None:
     cfg = load(args)
     client = _client(args, args.passes)
+    # One request holds a whole turn: at 5 passes a long one runs near 6 tokens a second.
+    client.timeout = max(getattr(client, "timeout", 0), 300 + 0.4 * cfg["max_tokens"])
     ids, meta = client.marker_ids(), client.meta
     out_dir = Path(args.out) / f"p{args.passes}"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -161,8 +166,10 @@ def rollouts(args) -> None:
                         f"{len(ptoks)} prompt tokens: {sum(r['reward'] for r in new):.0f}/"
                         f"{len(new)} right")
                 if cond != "nocot":
-                    line += (f", {sum(r['usable'] for r in new)} usable, CoT "
-                             f"{cot.mean(r['n_cot_tokens'] for r in new):.0f} tokens, "
+                    lens = [str(r["n_cot_tokens"]) if r["cot"] else
+                            f"{r['n_open_tokens']}+" if r["open"] else "none" for r in new]
+                    line += (f", {sum(r['usable'] for r in new)} usable, thinking tokens "
+                             f"{' '.join(lens)} (+ is unfinished), "
                              f"{sum(r['finish'] == 'limit' for r in new)} hit the limit")
                 print(f"{line}, {time.time() - t0:.0f} s", flush=True)
 
@@ -316,6 +323,9 @@ def cell_metrics(roll: list[dict], nocot: list[dict], scores: list[dict],
         "thinking_rate": (by_item(roll, lambda r: r["cot"] is not None), cot.mean),
         "well_formed": (by_item(roll, lambda r: r["well_formed"]), cot.mean),
         "hit_token_limit": (by_item(roll, lambda r: r["finish"] == "limit"), cot.mean),
+        "thinking_unfinished": (by_item(roll, lambda r: bool(r.get("open"))), cot.mean),
+        "thinking_distinct_8grams": (by_item(roll, lambda r: r.get("distinct_8grams", 1.0),
+                                             lambda r: r["cot"] or r.get("open")), cot.mean),
         "accuracy": (by_item(roll, lambda r: r["reward"]), cot.mean),
         "accuracy_thinking_off": (by_item(nocot, lambda r: r["reward"]), cot.mean),
         "cot_tokens": (by_item(roll, lambda r: r["n_cot_tokens"], lambda r: r["cot"]), cot.mean),
@@ -419,15 +429,24 @@ def summarize(args) -> None:
             shapes[(r["cond"], r["shape"])] += 1
     for (cond, shape), n in sorted(shapes.items(), key=lambda kv: -kv[1])[:8]:
         print(f"turn shape, {cond}: {n} x {shape}")
-    shown = set()
-    for r in roll:  # a short look at what a CoT is, one per condition and bank
-        key = (r["cond"], r["bank"])
-        if args.examples and r["cond"] in THINKING and key not in shown:
+    shown, examples = set(), []
+    for r in roll:  # a short look at the thinking: per condition and bank, one finished, one not
+        done = bool(r.get("cot"))
+        key = (r["cond"], r["bank"], done)
+        if (args.examples and r["cond"] in THINKING and key not in shown
+                and (done or r.get("open"))):
             shown.add(key)
-            text = " ".join(r["cot_text"].split())
-            print(f"example p{r['passes']} {r['cond']} {r['bank']} ({r['n_cot_tokens']} tokens, "
-                  f"answer {r['answer_text'][:80]!r}, gold {r['gold']}): {text[:args.examples]} "
-                  f"[...] {text[-args.examples // 2:]}")
+            text = " ".join((r["cot_text"] if done else r["open_text"]).split())
+            n = r["n_cot_tokens"] if done else r["n_open_tokens"]
+            examples.append(
+                f"example p{r['passes']} {r['cond']} {r['bank']} "
+                f"({n} thinking tokens, {'finished' if done else 'UNFINISHED'}, distinct 8-grams "
+                f"{r.get('distinct_8grams', 1.0):.2f}, answer {r['answer_text'][:80]!r}, "
+                f"gold {r['gold']}): {text[:args.examples]} [...] {text[-args.examples:]}")
+    if examples:
+        # In a file as well: a queue job's published log keeps only its last lines.
+        (out / "examples.txt").write_text("\n\n".join(examples) + "\n")
+        print("\n".join(examples))
 
 
 def main(argv=None) -> None:
