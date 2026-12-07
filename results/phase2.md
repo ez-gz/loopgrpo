@@ -1,15 +1,13 @@
 # Phase 2: the GRPO loop on a small model
 
-**Gate 2: PASS on every check but one, which needs a decision**
+**Gate 2: PASS**
 
 | Check | Result | Detail |
 |---|---|---|
 | Held-out reward rises at least 10 points over the base model | pass | `phase2_small`: 13.0% to 71.0% on 200 held-out items (+58.0 points; mean of the last three evals 71.3%) |
 | Every rollout appears in Weave with all fields filled | pass | `phase2_small`: 6400 of 6400 rollouts in Weave; empty fields: none |
 | Both sanity checks pass | pass | zero reward: 100.0% equal-reward groups, largest weight change 0 over 10 steps; same seed: first batch `19602118d814c59c` twice (the item stream is covered by `tests/test_train_grpo.py`) |
-| The Phase 4 config runs with only model id, device and pass count changed | partial | `p4_parity_fp16` ran 3 steps of `configs/phase4_draft.yaml`; it differs in `grpo.max_steps`, `model.dtype`, `model.id`, `model.passes`, `model.revision`, `name` |
-
-The parity run changed `model.dtype` as well, which the gate does not allow. See the caveats.
+| The Phase 4 config runs with only model id, device and pass count changed | pass | `p4_parity_tiny` ran 2 steps of `configs/phase4_draft.yaml`; it differs in `grpo.max_steps`, `model.device`, `model.id`, `model.revision`, `name` |
 
 ## Runs
 
@@ -18,6 +16,7 @@ The parity run changed `model.dtype` as well, which the gate does not allow. See
 | `p2_seed_a` | 1e-05 | 1 | 0.0% | 0.0% | +0.0 | 0.0% | 0.0013 | 9.4% | 9.4% | 50.0% | 5.5 |
 | `p2_seed_b` | 1e-05 | 1 | 0.0% | 0.0% | +0.0 | 0.0% | 0.0013 | 9.4% | 9.4% | 50.0% | 5.5 |
 | `p4_parity_fp16` | 1e-05 | 3 | 18.8% | 18.8% | +0.0 | 18.8% | 0.0225 | 7.5% | 11.2% | 62.5% | 4.81 |
+| `p4_parity_tiny` | 1e-05 | 2 | 0.0% | 0.0% | +0.0 | 0.0% | 0.0000 | 0.0% | 0.0% | 100.0% | n/a |
 | `phase2_small` | 1e-05 | 200 | 13.0% | 71.0% | +58.0 | 71.3% | 0.5570 | 6.2% | 71.2% | 76.1% | 6.36 |
 | `phase2_small_beta0.04` | 1e-05 | 200 | 13.0% | 72.5% | +59.5 | 72.5% | 0.4383 | 6.2% | 71.2% | 63.0% | 6.36 |
 | `phase2_small_lr2e-4` | 0.0002 | 200 | 13.0% | 12.0% | -1.0 | 13.2% | 0.6418 | 5.0% | 10.0% | 89.2% | 6.36 |
@@ -140,14 +139,20 @@ Two more runs kept the learning rate at 1e-5.
 
 - **Where it ran.** The plan puts Phase 2 on the M1 Max. The trainer ran on the RTX 2080 box
   instead: under MPS the 1,400-token prompts need more memory than this 32 GB Mac can spare, and
-  the first attempts there did not finish a step. The MPS path is untested beyond held-out
-  evaluation.
-- **Config parity is weaker than the gate's wording.** `p4_parity_fp16` ran `configs/phase4_draft.yaml`
-  for 3 steps on the small model, with the differences listed in the table. Two go beyond model
-  id, device and pass count: `grpo.max_steps` (a short run) and `model.dtype`. The same config at
-  float32 (`p4_parity`) failed on the 8 GB card when a 2,700-token recon prompt was sampled 8 at a
-  time; half precision fits (peak 4.81 GB). The Phase 4 file itself is a draft: mix weights, LoRA
-  targets and step count are still open.
+  the first attempts there did not finish a step. A separate 200-step run under MPS is recorded
+  in `results/phase2_mps/` (pull request 5, another trainer revision): held-out reward went from
+  13.0% to 75.5%, and a one-step zero-reward control left the adapter unchanged.
+- **Config parity was closed on the tiny looped model, not the small one.** `p4_parity_tiny` ran
+  `configs/phase4_draft.yaml` for 2 steps under MPS with only `model.id`, `model.revision` and
+  `model.device` changed, plus the run's name and length (and 4 held-out items, a command-line
+  limit). The model is a random-weight copy of the looped architecture; the run made 128 rollouts
+  across all three banks. It shows the file runs end to end as written: targets, precision, group
+  size, generation, evaluation, adapter save. It shows nothing about learning: a random model
+  scores 0 on every rollout, so every group had equal rewards, the loss was 0 and the adapter
+  did not move. On the small model the file does not run unchanged: float32 (`p4_parity`) failed
+  on the 8 GB card when a 2,700-token recon prompt was sampled 8 at a time, and `p4_parity_fp16`
+  ran 3 steps at half precision (peak 4.81 GB). Griffin accepted the tiny-model run as closing this check on
+  2026-12-06. The Phase 4 file is still a draft: LoRA targets and step count are open.
 - **Most training groups carried no signal.** 76% of the main run's groups had 8 equal rewards:
   all wrong early on, all right on recheck once it was learned. Gate 3 asks for at least 30% of
   groups with signal at every step; these two easy tasks would not meet that late in training.
