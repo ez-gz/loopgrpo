@@ -1,0 +1,2 @@
+{"step": 0, "reward": 0.0, "n": 8, "thinking_after_answer": 0.0, "shot_echo": 0.5, "clean": 1.0, "kl_first_token": 0.0, "reward/recheck_short": 0.0, "reward/sudoku_4x4": 0.0}
+{"step": 1, "reward": 0.0, "n": 8, "thinking_after_answer": 0.0, "shot_echo": 0.5, "clean": 1.0, "kl_first_token": 0.0, "reward/recheck_short": 0.0, "reward/sudoku_4x4": 0.0}
