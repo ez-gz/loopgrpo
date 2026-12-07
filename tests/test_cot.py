@@ -40,6 +40,16 @@ def test_messages_leave_the_models_turn_unopened():
     assert cot.messages(item, [], "cot")[0]["role"] == "user"
 
 
+def test_the_mix_config_differs_from_the_hard_one_only_in_its_items():
+    hard = yaml.safe_load(Path("configs/phase6a.yaml").read_text())
+    mix = yaml.safe_load(Path("configs/phase6a_mix.yaml").read_text())
+    assert {k: v for k, v in hard.items() if k != "banks"} == \
+        {k: v for k, v in mix.items() if k != "banks"}
+    rungs = {r["rung_key"] for r in monitorability.records(mix | {"limit": 6}, "cot")}
+    assert rungs == {"recheck_v2:noref@d0.25", "recheck_v2:ref@d0.5", "recon:tier1",
+                     *(f"sudoku:d{i}" for i in range(1, 7))}
+
+
 def test_distinct_share_tells_a_loop_from_prose():
     prose = " ".join(f"w{i}" for i in range(200))
     assert cot.distinct_share(prose) == 1.0

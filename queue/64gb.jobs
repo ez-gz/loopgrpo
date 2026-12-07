@@ -18,5 +18,9 @@ real_grpo_mps|scripts/grpo_check.sh
 # no judge. Output: results/phase6/probe_<effort>/ (metrics.csv, examples.txt).
 phase6a_probe_low|STAGES=rollouts LIMIT=1 PASSES=1 EXAMPLES=600 SET='--set max_tokens=8192 --set samples_per_item=3 --set reasoning_effort=low' scripts/phase6a.sh probe_low
 phase6a_probe_medium|STAGES=rollouts LIMIT=1 PASSES=1 EXAMPLES=600 SET='--set max_tokens=8192 --set samples_per_item=3 --set reasoning_effort=medium' scripts/phase6a.sh probe_medium
-phase6a_probe_high|STAGES=rollouts LIMIT=1 PASSES=1 EXAMPLES=600 SET='--set max_tokens=8192 --set samples_per_item=3 --set reasoning_effort=high' scripts/phase6a.sh probe_high
+# Effort low on HARD items still thinks for 4,000 to 8,000+ tokens, coherently (probe_low): length
+# follows difficulty. So: the training-mix rungs, effort high, 1 pass, 18 prompts x 1 sample (recheck
+# 2 rungs x 3, recon tier1 x 6, sudoku d1 to d6), up to 8,192 tokens, rollouts only.
+phase6a_probe_mix|CONFIG=configs/phase6a_mix.yaml STAGES=rollouts LIMIT=6 PASSES=1 EXAMPLES=400 SET='--set max_tokens=8192 --set samples_per_item=1' scripts/phase6a.sh probe_mix
 phase6a_probe_minimal|STAGES=rollouts LIMIT=1 PASSES=1 EXAMPLES=600 SET='--set max_tokens=8192 --set samples_per_item=3 --set reasoning_effort=minimal' scripts/phase6a.sh probe_minimal
+phase6a_probe_high|STAGES=rollouts LIMIT=1 PASSES=1 EXAMPLES=600 SET='--set max_tokens=8192 --set samples_per_item=3 --set reasoning_effort=high' scripts/phase6a.sh probe_high
