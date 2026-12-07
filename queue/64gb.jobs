@@ -6,5 +6,9 @@ stack_check|scripts/stack_check.sh
 # Sampled answers at the trainer's temperature: accuracy and mixed-reward rate per rung, to set
 # beside Phase 1b's llama.cpp table. 24 held-out items, 8 samples each, 3 passes.
 sampled_check|scripts/sampled_check.sh
+# Phase 6a pilot, llama.cpp: thinking on, HARD items, 3 passes only, 6 prompts x 4 samples. Shows
+# whether a turn parses into a CoT and an answer, how long the CoTs are, and what each stage costs,
+# before the full baseline is sized. Output: results/phase6/pilot/metrics.csv.
+phase6a_pilot|LIMIT=2 PASSES=3 EXAMPLES=500 SET='--set samples_per_item=4 --set controls.items_per_bank=2 --set judge.per_item=2 --set causal_samples_per_item=1' scripts/phase6a.sh pilot
 # Two GRPO steps on the real weights: LoRA on attention only, groups of 2 (what fits a Mac).
 real_grpo_mps|scripts/grpo_check.sh

@@ -28,6 +28,8 @@ class ModelMeta:
     end_message: str  # closes any content block
     eos: str  # ends the model's turn
     chat_template: str
+    text_tag: str  # opens a text block
+    model_tag: str  # the role token before each block of the model's turn
 
     @property
     def cut_markers(self) -> tuple[str, ...]:
@@ -46,7 +48,8 @@ def model_meta(meta_dir: Path | None = None) -> ModelMeta:
     special = tok["extra_special_tokens"]
     return ModelMeta(thinking_tag=special["content_thinking"],
                      end_message=special["end_message"],
-                     eos=tok["eos_token"], chat_template=template)
+                     eos=tok["eos_token"], chat_template=template,
+                     text_tag=special["content_text"], model_tag=special["message_model"])
 
 
 class _Generation(Extension):
