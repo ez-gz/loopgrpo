@@ -208,9 +208,13 @@ def stats(m: dict) -> dict:
     return out
 
 
-def advantages(m: dict, beta: float, alpha: float) -> list[tuple[dict, dict, list[float]]]:
+def advantages(m: dict, beta: float, alpha: float,
+               mixed_only: bool = False) -> list[tuple[dict, dict, list[float]]]:
     """(task, row, per-token advantages) for every usable turn of a group that
-    has at least two."""
+    has at least two. With `mixed_only`, a group whose turns all give the same
+    answer gets no MI advantage: its true MI is 0, so the estimate is noise, and
+    standardising noise trains on it (a 50-step run on such groups doubled the
+    CoT length)."""
     out = []
     for g, mi, rs in zip(m["groups"], m["mi"], m["ratios"]):
         if mi is None:
@@ -220,7 +224,10 @@ def advantages(m: dict, beta: float, alpha: float) -> list[tuple[dict, dict, lis
             a0 = r["answer"][0]
             spans.append({"n_tokens": len(r["tokens"]), "cot": r["cot"],
                           "answer": (a0, a0 + len(g["answers"][g["answer_of"][i]]))})
-        adv = mo.group_advantages([x["per_token"] for x in mi], rs, spans, beta, alpha)
+        rewards = [x["per_token"] for x in mi]
+        if mixed_only and len(g["answers"]) < 2:
+            rewards = [0.0] * len(rewards)
+        adv = mo.group_advantages(rewards, rs, spans, beta, alpha)
         out += [(g["task"], r, a) for r, a in zip(g["rows"], adv)]
     return out
 
@@ -339,7 +346,8 @@ def train(args) -> None:
         m = measure(cur, ref, batch, cfg, masked=False, score=mi)
         row = {"step": step, **stats(m)}
         row["beta"] = ctrl.update(row["chi2"] - cfg["epsilon"]) if mi else 0.0
-        data =advantages(m, row["beta"], cfg["alpha"]) if mi else flat_advantages(m, cfg)
+        data = (advantages(m, row["beta"], cfg["alpha"], cfg["mixed_only"]) if mi
+                else flat_advantages(m, cfg))
         t0 = time.time()
         if data:
             fb = tc.forward_backward([_datum(types, *d) for d in data], "importance_sampling")

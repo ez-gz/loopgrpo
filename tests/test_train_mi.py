@@ -94,6 +94,13 @@ def test_advantages_sit_on_the_cot_and_the_answer_and_nowhere_else(tasks):
         # The answer that moved further from the reference is pushed down, the other up.
         odd = int(row["predicted"]) % 2
         assert (adv[a0] < 0) == bool(odd) and adv[a0] != 0.0
+    # A group whose turns all give one answer can be left out of the MI reward.
+    for g in m["groups"]:
+        assert len(g["answers"]) == 2
+    one = {**m, "groups": [{**g, "answers": g["answers"][:1], "answer_of": [0] * 4}
+                           for g in m["groups"]]}
+    for _, row, adv in train_mi.advantages(one, beta=0.0, alpha=0.75, mixed_only=True):
+        assert adv == [0.0] * len(row["tokens"])
     # Every turn of this fake group is equally informative: no MI advantage.
     assert all(adv[row["cot"][0]] == 0.0 for _, row, adv in data)
 

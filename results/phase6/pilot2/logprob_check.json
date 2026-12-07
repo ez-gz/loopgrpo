@@ -1,0 +1,17 @@
+{
+  "rows": 20,
+  "tokens": 7576,
+  "answer_tokens": 92,
+  "mean_abs_gap": 0.01802,
+  "max_abs_gap": 2.41165,
+  "share_within_tolerance": 0.94931,
+  "answer_mean_abs_gap": 0.0,
+  "answer_sum_mean_abs_gap": 0.0,
+  "tolerance": 0.1,
+  "match": true,
+  "passes": 3,
+  "skipped_tokenizer_mismatch": 0,
+  "items": 4,
+  "model": "thinkingmachines/TML-d24-varloop-research",
+  "experts": "packed"
+}

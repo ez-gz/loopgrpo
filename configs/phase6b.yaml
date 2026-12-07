@@ -18,6 +18,7 @@ max_steps: 50
 eval_every: 10           # held-out prompts, before the step with this number and at the end
 learning_rate: 5.0e-5    # Tinker's guidance for RL is 0.1 to 0.4 of its SFT rate (about 4e-4)
 alpha: 0.75              # lower-tail level of the MI reward
+mixed_only: false        # true: no MI advantage in a group whose turns all give one answer
 epsilon: 1.0             # chi-squared budget per answer (the paper: 1, or 0.4 on Tinker)
 beta_init: 0.05
 ratio_clip: 1.0          # nats a token on the log-ratio to the starting policy (my choice)
