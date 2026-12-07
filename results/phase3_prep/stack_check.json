@@ -1,0 +1,52 @@
+[
+  {
+    "stack": "transformers",
+    "experts": "packed",
+    "passes": 1,
+    "n": 24,
+    "device": "mps",
+    "dtype": "bfloat16",
+    "load_s": 593,
+    "eval_s": 3493,
+    "memory_gib": 15.4,
+    "loop_flag": {
+      "max_logit_diff_p1_p3": 8.7766,
+      "max_logit_diff_p3_p5": 3.0,
+      "max_logit_diff_p1_p5": 8.399,
+      "finite": true
+    },
+    "torch": "2.15.0"
+  },
+  {
+    "stack": "llama.cpp",
+    "server": "tml-varloop-Q8_0@p1",
+    "passes": 1,
+    "n": 24,
+    "eval_s": 83
+  },
+  {
+    "stack": "transformers",
+    "experts": "packed",
+    "passes": 3,
+    "n": 24,
+    "device": "mps",
+    "dtype": "bfloat16",
+    "load_s": 593,
+    "eval_s": 3246,
+    "memory_gib": 15.4,
+    "loop_flag": {
+      "max_logit_diff_p1_p3": 8.7766,
+      "max_logit_diff_p3_p5": 3.0,
+      "max_logit_diff_p1_p5": 8.399,
+      "finite": true
+    },
+    "torch": "2.15.0"
+  },
+  {
+    "stack": "llama.cpp",
+    "server": "tml-varloop-Q8_0@p3",
+    "passes": 3,
+    "n": 24,
+    "eval_s": 173
+  }
+]

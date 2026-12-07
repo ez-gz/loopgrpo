@@ -56,6 +56,14 @@ def write(path: Path, *, kind: str, passes: int, seed: int, config: dict,
     return card
 
 
+def stamp() -> dict:
+    """Write `.source.json` from git, for a copy that will run without `.git`
+    (the GPU box, a Modal image)."""
+    src = source()
+    STAMP.write_text(json.dumps(src, indent=2) + "\n")
+    return src
+
+
 if __name__ == "__main__":
-    STAMP.write_text(json.dumps(source(), indent=2) + "\n")
+    stamp()
     print(STAMP.read_text(), end="")

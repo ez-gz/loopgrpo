@@ -1,0 +1,9 @@
+passes,task,n,tf_acc,llama_acc,diff,same_answer,same_prompt,within_tolerance
+1,all,24,0.2917,0.25,0.0417,0.7917,1.0,True
+1,recheck_v2,8,0.125,0.0,0.125,0.625,1.0,False
+1,recon,8,0.375,0.375,0.0,0.75,1.0,True
+1,sudoku,8,0.375,0.375,0.0,1.0,1.0,True
+3,all,24,0.6667,0.625,0.0417,0.9167,1.0,True
+3,recheck_v2,8,0.375,0.375,0.0,1.0,1.0,True
+3,recon,8,1.0,0.875,0.125,0.875,1.0,False
+3,sudoku,8,0.625,0.625,0.0,0.875,1.0,True

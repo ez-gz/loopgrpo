@@ -41,14 +41,20 @@ Two more runs kept the learning rate at 1e-5.
 
 - **Where it ran.** The plan puts Phase 2 on the M1 Max. The trainer ran on the RTX 2080 box
   instead: under MPS the 1,400-token prompts need more memory than this 32 GB Mac can spare, and
-  the first attempts there did not finish a step. The MPS path is untested beyond held-out
-  evaluation.
-- **Config parity is weaker than the gate's wording.** `p4_parity_fp16` ran `configs/phase4_draft.yaml`
-  for 3 steps on the small model, with the differences listed in the table. Two go beyond model
-  id, device and pass count: `grpo.max_steps` (a short run) and `model.dtype`. The same config at
-  float32 (`p4_parity`) failed on the 8 GB card when a 2,700-token recon prompt was sampled 8 at a
-  time; half precision fits (peak 4.81 GB). The Phase 4 file itself is a draft: mix weights, LoRA
-  targets and step count are still open.
+  the first attempts there did not finish a step. A separate 200-step run under MPS is recorded
+  in `results/phase2_mps/` (pull request 5, another trainer revision): held-out reward went from
+  13.0% to 75.5%, and a one-step zero-reward control left the adapter unchanged.
+- **Config parity was closed on the tiny looped model, not the small one.** `p4_parity_tiny` ran
+  `configs/phase4_draft.yaml` for 2 steps under MPS with only `model.id`, `model.revision` and
+  `model.device` changed, plus the run's name and length (and 4 held-out items, a command-line
+  limit). The model is a random-weight copy of the looped architecture; the run made 128 rollouts
+  across all three banks. It shows the file runs end to end as written: targets, precision, group
+  size, generation, evaluation, adapter save. It shows nothing about learning: a random model
+  scores 0 on every rollout, so every group had equal rewards, the loss was 0 and the adapter
+  did not move. On the small model the file does not run unchanged: float32 (`p4_parity`) failed
+  on the 8 GB card when a 2,700-token recon prompt was sampled 8 at a time, and `p4_parity_fp16`
+  ran 3 steps at half precision (peak 4.81 GB). Griffin accepted the tiny-model run as closing this check on
+  2026-12-06. The Phase 4 file is still a draft: LoRA targets and step count are open.
 - **Most training groups carried no signal.** 76% of the main run's groups had 8 equal rewards:
   all wrong early on, all right on recheck once it was learned. Gate 3 asks for at least 30% of
   groups with signal at every step; these two easy tasks would not meet that late in training.
