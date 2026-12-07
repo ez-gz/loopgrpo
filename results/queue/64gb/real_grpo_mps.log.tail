@@ -1,0 +1,65 @@
+guarded: needs 66% of 64 GiB available, 92% is
+[transformers] Unknown quantization type, got modelopt - supported types are: ['awq', 'bitsandbytes_4bit', 'bitsandbytes_8bit', 'gptq', 'aqlm', 'quanto', 'quark', 'fouroversix', 'fp_quant', 'eetq', 'higgs', 'hqq', 'compressed-tensors', 'fbgemm_fp8', 'torchao', 'bitnet', 'vptq', 'spqr', 'fp8', 'gguf', 'nvfp4', 'mxfp8', 'auto-round', 'mxfp4', 'metal', 'sinq', 'gemma']. Hence, we will skip the quantization. To remove the warning, you can delete the quantization_config attribute in config.json
+Loading weights:   0%|          | 0/1067 [00:00<?, ?it/s]Loading weights:  45%|████▍     | 478/1067 [00:00<00:00, 4779.00it/s]Loading weights: 100%|██████████| 1067/1067 [00:00<00:00, 6063.50it/s]
+[transformers] [1mInkling2LoopForConditionalGeneration LOAD REPORT[0m from: thinkingmachines/TML-d24-varloop-research
+Key                                                           | Status     |  | 
+--------------------------------------------------------------+------------+--+-
+model.language_model.layers.{0...23}.mlp.experts.down_proj    | UNEXPECTED |  | 
+model.language_model.layers.{0...23}.mlp.experts.gate_up_proj | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+experts memory-mapped, packed: 14.6 GiB; cache for unpacked experts: 8.0 GiB
+2400 training items, 6 held-out; markers ('<|content_model_end_sampling|>', '<|end_message|>', '<|content_thinking|>')
+prompt tokens, first 96 training items: shortest 751, median 1907, longest 2662
+experts implementation: eager
+/Users/griffin/.worktrees/loopgrpo/64gb-runner/.venv/lib/python3.11/site-packages/transformers/training_args.py:1541: FutureWarning: `gradient_checkpointing` is deprecated and will be removed in v6. Use `activation_checkpointing` instead.
+  warnings.warn(f"`{old}` is deprecated and will be removed in v6. Use `{new}` instead.", FutureWarning)
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+[transformers] `causal_conv1d_update` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+heldout {"step": 0, "reward": 0.6666666666666666, "n": 6, "thinking_after_answer": 0.0, "shot_echo": 0.16666666666666666, "clean": 1.0, "kl": 0.0, "reward/recheck_v2": 0.5, "reward/recon": 1.0, "reward/sudoku": 1.0}
+  0%|          | 0/2 [00:00<?, ?it/s]/Users/griffin/.worktrees/loopgrpo/64gb-runner/.venv/lib/python3.11/site-packages/torch/utils/data/dataloader.py:759: UserWarning: 'pin_memory' argument is set as true but not supported on MPS now, device pinned memory won't be used.
+  super().__init__(loader)
+Warning: Traces will not be logged. Call weave.init to log your traces to a project.
+ (subsequent messages of this type will be suppressed)
+ 50%|█████     | 1/2 [13:04<13:04, 784.55s/it]                                               50%|█████     | 1/2 [13:04<13:04, 784.55s/it]100%|██████████| 2/2 [24:25<00:00, 723.63s/it]                                              100%|██████████| 2/2 [24:25<00:00, 723.63s/it]                                              100%|██████████| 2/2 [24:25<00:00, 723.63s/it]{'loss': '0', 'grad_norm': '0', 'learning_rate': '1e-05', 'num_tokens': '8770', 'completions/mean_length': '3', 'completions/min_length': '3', 'completions/max_length': '3', 'completions/clipped_ratio': '0', 'completions/mean_terminated_length': '3', 'completions/min_terminated_length': '3', 'completions/max_terminated_length': '3', 'rewards/correct/mean': '0.5', 'rewards/correct/std': '0', 'reward': '0.5', 'reward_std': '0', 'frac_reward_zero_std': '1', 'clean': '1', 'no_signal': '1', 'repetition': '0', 'shot_echo': '0.5', 'thinking_after_answer': '0', 'entropy': '0.4881', 'clip_ratio/low_mean': '0', 'clip_ratio/high_mean': '0', 'clip_ratio/region_mean': '0', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0', 'step_time': '783.4', 'epoch': '0.0008333'}
+{'loss': '0', 'grad_norm': '0', 'learning_rate': '1e-05', 'num_tokens': '1.422e+04', 'completions/mean_length': '10.5', 'completions/min_length': '3.5', 'completions/max_length': '17.5', 'completions/clipped_ratio': '0.25', 'completions/mean_terminated_length': '3.5', 'completions/min_terminated_length': '3.5', 'completions/max_terminated_length': '3.5', 'rewards/correct/mean': '0.5', 'rewards/correct/std': '0', 'reward': '0.5', 'reward_std': '0', 'frac_reward_zero_std': '1', 'clean': '0.75', 'no_signal': '1', 'repetition': '0', 'shot_echo': '0', 'thinking_after_answer': '0', 'entropy': '0.7701', 'clip_ratio/low_mean': '0', 'clip_ratio/high_mean': '0', 'clip_ratio/region_mean': '0', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0', 'step_time': '680.5', 'epoch': '0.001667'}
+{'train_runtime': '2036', 'train_samples_per_second': '0.004', 'train_steps_per_second': '0.001', 'train_loss': '0', 'epoch': '0.001667'}
+heldout {"step": 2, "reward": 0.6666666666666666, "n": 6, "thinking_after_answer": 0.0, "shot_echo": 0.16666666666666666, "clean": 1.0, "kl": 0.0, "reward/recheck_v2": 0.5, "reward/recon": 1.0, "reward/sudoku": 1.0}
+100%|██████████| 2/2 [33:26<00:00, 1003.22s/it]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+{
+  "name": "real_grpo_mps",
+  "steps": 2,
+  "max_weight_change": 0.0,
+  "weights_finite": true,
+  "no_signal_mean": 1.0,
+  "train_reward_first10": 0.5,
+  "train_reward_last10": 0.5,
+  "first_batch": "0e719e21155f2aff",
+  "peak_gpu_gb": null,
+  "heldout_first": {
+    "step": 0,
+    "reward": 0.6666666666666666,
+    "n": 6,
+    "thinking_after_answer": 0.0,
+    "shot_echo": 0.16666666666666666,
+    "clean": 1.0,
+    "kl": 0.0,
+    "reward/recheck_v2": 0.5,
+    "reward/recon": 1.0,
+    "reward/sudoku": 1.0
+  },
+  "heldout_last": {
+    "step": 2,
+    "reward": 0.6666666666666666,
+    "n": 6,
+    "thinking_after_answer": 0.0,
+    "shot_echo": 0.16666666666666666,
+    "clean": 1.0,
+    "kl": 0.0,
+    "reward/recheck_v2": 0.5,
+    "reward/recon": 1.0,
+    "reward/sudoku": 1.0
+  }
+}

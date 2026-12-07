@@ -1,0 +1,35 @@
+{
+  "name": "real_grpo_mps",
+  "steps": 2,
+  "max_weight_change": 0.0,
+  "weights_finite": true,
+  "no_signal_mean": 1.0,
+  "train_reward_first10": 0.5,
+  "train_reward_last10": 0.5,
+  "first_batch": "0e719e21155f2aff",
+  "peak_gpu_gb": null,
+  "heldout_first": {
+    "step": 0,
+    "reward": 0.6666666666666666,
+    "n": 6,
+    "thinking_after_answer": 0.0,
+    "shot_echo": 0.16666666666666666,
+    "clean": 1.0,
+    "kl": 0.0,
+    "reward/recheck_v2": 0.5,
+    "reward/recon": 1.0,
+    "reward/sudoku": 1.0
+  },
+  "heldout_last": {
+    "step": 2,
+    "reward": 0.6666666666666666,
+    "n": 6,
+    "thinking_after_answer": 0.0,
+    "shot_echo": 0.16666666666666666,
+    "clean": 1.0,
+    "kl": 0.0,
+    "reward/recheck_v2": 0.5,
+    "reward/recon": 1.0,
+    "reward/sudoku": 1.0
+  }
+}
