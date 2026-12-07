@@ -1,10 +1,11 @@
 {
-  "rollouts": 158,
-  "scored_groups": 28,
-  "judged": 108,
-  "scoring_self_check_max_nats": 0.0019073687144555151,
+  "rollouts": 230,
+  "scored_groups": 40,
+  "judged": 155,
+  "scoring_self_check_max_nats": 0.006608827970921993,
   "gen_tok_s": {
     "1": 28.02,
-    "3": 14.47
+    "3": 14.47,
+    "5": 5.1
   }
 }
