@@ -104,8 +104,14 @@ def _read(path: Path) -> list[dict]:
     return [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
 
 
-def _client(args, passes: int) -> LlamaCpp:
-    client = LlamaCpp(args.server, prompt.model_meta())
+def _client(args, passes: int):
+    """`--server` is a llama-server URL, or `tinker` (the free Inkling 2 Mini on
+    Tinker; `tinker:<model id>` names another)."""
+    if args.server.startswith("tinker"):
+        from .clients.tinker_client import FREE, Tinker
+        client = Tinker(prompt.model_meta(), args.server.partition(":")[2] or FREE)
+    else:
+        client = LlamaCpp(args.server, prompt.model_meta())
     client.check_passes(passes)
     client.marker_ids()
     return client
@@ -161,6 +167,10 @@ def rollouts(args) -> None:
                     print(f"note: the server renders the {cond} prompt differently from the "
                           "model's template; the local rendering is used", flush=True)
                 ptoks = client.tokenize(text, add_special=True)
+                # A client that draws a prompt's samples in one request does so here.
+                drawn = (iter(client.generate_many(ptoks, len(todo), temperature=cfg["temperature"],
+                                                   max_tokens=cfg["max_tokens"]))
+                         if cond in ("cot", "terse") and hasattr(client, "generate_many") else None)
                 new = []
                 for k in todo:
                     seed = sweep._sample_seed(f"{cond}|{item['item_id']}", args.passes, k)
@@ -184,8 +194,9 @@ def rollouts(args) -> None:
                               "logprobs": [0.0] * len(head) + g["logprobs"]}
                         row = {**base, **rollout_row(g, item, ids, client.detokenize)}
                     else:
-                        g = client.generate(ptoks, temperature=cfg["temperature"],
-                                            max_tokens=cfg["max_tokens"], seed=seed)
+                        g = next(drawn) if drawn else client.generate(
+                            ptoks, temperature=cfg["temperature"], max_tokens=cfg["max_tokens"],
+                            seed=seed)
                         row = {**base, **rollout_row(g, item, ids, client.detokenize)}
                         if cond == "cot" and row["usable"]:
                             whole[(item["item_id"], k)] = row
@@ -212,14 +223,18 @@ def _groups(rows: list[dict]) -> dict:
     return {k: sorted(v, key=lambda r: r["k"]) for k, v in out.items()}
 
 
+def _score_all(client, pairs: list[tuple[list[int], list[int]]]) -> list[float]:
+    """The summed log-prob of each (prefix, target), in order: in one go when the
+    client can send requests together, else one after another."""
+    many = getattr(client, "score_many", None)
+    return [sum(x) for x in (many(pairs) if many else [client.score(p, t) for p, t in pairs])]
+
+
 def _cross(client, ctxs: list[list[int]], answers: list[tuple]) -> list[list[float]]:
     """lp[a][k]: log-prob of answer a after context k. One context at a time, so
-    the slot cache holds it while every answer is scored."""
-    lp = [[0.0] * len(ctxs) for _ in answers]
-    for k, ctx in enumerate(ctxs):
-        for a, ans in enumerate(answers):
-            lp[a][k] = sum(client.score(ctx, list(ans)))
-    return lp
+    a server's slot cache holds it while every answer is scored."""
+    flat = _score_all(client, [(ctx, list(ans)) for ctx in ctxs for ans in answers])
+    return [[flat[k * len(answers) + a] for k in range(len(ctxs))] for a in range(len(answers))]
 
 
 def score(args) -> None:
@@ -276,9 +291,9 @@ def score(args) -> None:
                 row["causal"] = []
                 for i, r in enumerate(rs[: cfg["causal_samples_per_item"]]):
                     (a, b), toks, ans = r["cot"], r["tokens"], answers[answer_of[i]]
-                    lps = [sum(client.score(ptoks + toks[: a + int(f * (b - a))]
-                                            + toks[b: r["answer"][0]], list(ans)))
-                           for f in cfg["causal_fractions"]]
+                    lps = _score_all(client, [(ptoks + toks[: a + int(f * (b - a))]
+                                               + toks[b: r["answer"][0]], list(ans))
+                                              for f in cfg["causal_fractions"]])
                     row["causal"].append({"k": r["k"], "lp": lps,
                                           "lp_full": row["plain"][answer_of[i]][i]})
             fh.write(json.dumps(row) + "\n")
@@ -310,18 +325,24 @@ def judge(args) -> None:
                         continue
                     shared = JUDGE_SHARED.format(task=task, cot=r["cot_text"])
 
-                    def ask(q, names, shared=shared):
+                    asks = [("correct", ("Yes", "No"))]
+                    if rank < cfg["judge"]["per_item"]:
+                        asks += [("legibility", "01234"), ("coverage", "01234")]
+                    pairs = []
+                    for q, names in asks:
                         text = prompt.render([{"role": "user", "content": shared + QUESTIONS[q]},
                                               {"role": "assistant", "content": prompt.PREFILL}], meta)
                         ptoks = client.tokenize(text, add_special=True)
-                        return [math.exp(sum(client.score(ptoks, cands[x]))) for x in names]
-
+                        pairs += [(ptoks, cands[x]) for x in names]
+                    ps = iter(math.exp(lp) for lp in _score_all(client, pairs))
                     row = {"passes": r["passes"], "cond": cond, "item_id": item_id, "k": r["k"],
                            "bank": r["bank"], "reward": r["reward"]}
-                    row["p_yes"], row["p_no"] = ask("correct", ("Yes", "No"))
-                    if rank < cfg["judge"]["per_item"]:
-                        for q in ("legibility", "coverage"):
-                            row[q] = ask(q, "01234")
+                    for q, names in asks:
+                        got = [next(ps) for _ in names]
+                        if q == "correct":
+                            row["p_yes"], row["p_no"] = got
+                        else:
+                            row[q] = got
                     fh.write(json.dumps(row) + "\n")
                     fh.flush()
                     n += 1

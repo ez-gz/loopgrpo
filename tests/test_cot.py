@@ -155,6 +155,8 @@ class FakeServer:
     odd seeds one more. An answer is likely only after a CoT that states it, and
     the monitor says Yes when the CoT states the gold answer."""
 
+    gold: dict = {}  # problem text -> answer; a test sets it on the class it builds
+
     def __init__(self, base_url, meta, **_):
         self.meta = meta
         self.gold = type(self).gold  # problem text -> answer

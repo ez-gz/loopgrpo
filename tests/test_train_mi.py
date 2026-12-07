@@ -1,0 +1,168 @@
+import math
+import types
+
+import pytest
+
+from loopgrpo import mi_objective as mo, prompt, train_mi
+from loopgrpo.clients import tinker_client
+from test_cot import IDS, FakeServer
+
+CFG = {"shots": 0, "style": "cot", "reasoning_effort": "high", "temperature": 1.0,
+       "max_tokens": 64, "samples_per_prompt": 4, "answer_max_tokens": 16, "ratio_clip": 1.0}
+ENTRIES = [{"bank": "sudoku", "preset": "hard", "n_items": 2, "group_by": ["rung"]}]
+
+
+class Fake(FakeServer):
+    """The fake server of test_cot, with the calls that send requests together.
+    Sample k answers the gold answer plus k % 2, after a CoT that states it."""
+
+    def generate_many(self, ptoks, n, *, temperature, max_tokens):
+        return [self.generate(ptoks, temperature=temperature, max_tokens=max_tokens, seed=k)
+                for k in range(n)]
+
+    def score_many(self, pairs):
+        return [self.score(p, t) for p, t in pairs]
+
+
+class Sceptic(Fake):
+    """A reference policy that finds every answer less likely than the sampler did,
+    and an answer that ends in an odd digit less likely still."""
+
+    def score(self, prefix, target):
+        odd = int(self.detokenize(target).strip()[-1]) % 2
+        return [-0.05 - 0.2 - 0.3 * odd] + [-0.05] * (len(target) - 1)
+
+
+@pytest.fixture
+def tasks():
+    client = Fake("fake", prompt.model_meta())
+    Fake.gold = {}
+    tasks = train_mi.make_tasks(ENTRIES, 60000, client, CFG)
+    Fake.gold = {t["item"]["problem"]: t["item"]["answer"] for t in tasks}
+    return Fake("fake", prompt.model_meta()), tasks
+
+
+def test_a_group_holds_its_usable_turns_and_their_distinct_answers(tasks):
+    client, ts = tasks
+    turns = client.generate_many(ts[0]["prompt"], 4, temperature=1.0, max_tokens=64)
+    turns[3] = {**turns[3], "tokens": turns[3]["tokens"][:6], "logprobs": turns[3]["logprobs"][:6]}
+    g = train_mi.make_group(ts[0], turns, IDS, client.detokenize, 16)
+    assert len(g["every"]) == 4 and len(g["rows"]) == 3  # the cut-off turn is not usable
+    assert g["answer_of"] == [0, 1, 0] and len(g["answers"]) == 2
+
+
+def test_measuring_a_batch_gives_mi_where_the_cot_states_the_answer(tasks):
+    client, ts = tasks
+    m = train_mi.measure(client, client, ts, CFG, masked=True)
+    s = train_mi.stats(m)
+    assert s["n_turns"] == 8 and s["usable"] == 1.0 and s["accuracy"] == 0.5
+    assert s["answer_entropy"] == pytest.approx(math.log(2))
+    # Two answers, each likely only after a CoT that states it: close to log 2.
+    assert 0.5 < s["mi"] <= math.log(2)
+    # With the answer blanked out of the CoT, the CoT says nothing about it.
+    assert s["masked_mi"] == pytest.approx(0.0, abs=1e-9)
+    # The reference policy is the sampling policy: no divergence.
+    assert s["chi2"] == pytest.approx(0.0, abs=1e-9)
+    lo, hi = train_mi.interval(m, "mi")[1:]
+    assert lo - 1e-9 <= s["mi"] <= hi + 1e-9
+
+
+def test_advantages_sit_on_the_cot_and_the_answer_and_nowhere_else(tasks):
+    client, ts = tasks
+    ref = Sceptic("fake", prompt.model_meta())
+    m = train_mi.measure(client, ref, ts, CFG, masked=False)
+    # The answer's first token is 0.2 nats (even) or 0.5 nats (odd) likelier now.
+    flat = sorted({round(x, 6) for rs in m["ratios"] for x in rs})
+    assert flat == pytest.approx([math.exp(0.2), math.exp(0.5)])
+    assert train_mi.stats(m)["chi2"] > 0
+    data = train_mi.advantages(m, beta=1.0, alpha=0.75)
+    assert len(data) == 8
+    for task, row, adv in data:
+        assert len(adv) == len(row["tokens"])
+        (a, b), a0 = row["cot"], row["answer"][0]
+        inside = set(range(a, b)) | set(range(a0, row["answer"][1]))
+        assert all(adv[t] == 0.0 for t in range(len(adv)) if t not in inside)
+        assert len({adv[t] for t in range(a, b)}) == 1
+        # The answer that moved further from the reference is pushed down, the other up.
+        odd = int(row["predicted"]) % 2
+        assert (adv[a0] < 0) == bool(odd) and adv[a0] != 0.0
+    # Every turn of this fake group is equally informative: no MI advantage.
+    assert all(adv[row["cot"][0]] == 0.0 for _, row, adv in data)
+
+
+def test_mi_advantages_favour_the_cots_that_tell_more(tasks):
+    client, ts = tasks
+
+    class Vague(Fake):
+        """Sample 0's CoT does not state its answer."""
+        def generate(self, ptoks, *, temperature, max_tokens, seed):
+            g = super().generate(ptoks, temperature=temperature, max_tokens=max_tokens, seed=seed)
+            if seed == 0:
+                a, b = g["tokens"].index(1) + 1, g["tokens"].index(2)
+                toks = g["tokens"][:a] + self.tokenize("not sure at all") + g["tokens"][b:]
+                g = {**g, "tokens": toks, "logprobs": [-0.05] * len(toks)}
+            return g
+
+    client = Vague("fake", prompt.model_meta())
+    m = train_mi.measure(client, client, ts[:1], CFG, masked=False)
+    mi = [x["nats"] for x in m["mi"][0]]
+    assert mi[0] < min(mi[1:])
+    data = train_mi.advantages(m, beta=0.0, alpha=0.75)
+    cot_adv = [adv[row["cot"][0]] for _, row, adv in data]
+    assert cot_adv[0] < 0 < max(cot_adv[1:])
+    assert sum(cot_adv) == pytest.approx(0.0, abs=1e-9)
+    assert mo.weights(0.0) == (1.0, 0.0)
+
+
+def test_a_datum_lines_up_tokens_logprobs_and_advantages(tasks):
+    client, ts = tasks
+    seen = {}
+
+    class Types:
+        class ModelInput:
+            @staticmethod
+            def from_ints(xs):
+                return list(xs)
+
+        @staticmethod
+        def Datum(model_input, loss_fn_inputs):  # noqa: N802
+            seen.update(model_input=model_input, **loss_fn_inputs)
+            return seen
+
+    row = {"tokens": [7, 8, 9], "logprobs": [-0.1, -0.2, -0.3]}
+    task = {"prompt": [1, 2, 3, 4]}
+    train_mi._datum(Types, task, row, [0.0, 0.5, -0.5])
+    assert seen["model_input"] == [1, 2, 3, 4, 7, 8]
+    assert seen["target_tokens"] == [2, 3, 4, 7, 8, 9]
+    assert seen["logprobs"] == [0.0, 0.0, 0.0, -0.1, -0.2, -0.3]
+    assert seen["advantages"] == [0.0, 0.0, 0.0, 0.0, 0.5, -0.5]
+
+
+def test_text_with_special_tokens_is_encoded_token_by_token():
+    names = ["end_message", "message_model", "content_text", "content_model_end_sampling"]
+    ids = {n: 100 + i for i, n in enumerate(names)}
+    pattern = tinker_client.special_splitter(names)
+    got = tinker_client.encode("<|message_model|><|content_text|>Hi <|x|><|end_message|>", pattern,
+                               lambda s: [ord(c) for c in s], ids.__getitem__)
+    assert got == [101, 102, *map(ord, "Hi <|x|>"), 100]
+    assert tinker_client.encode("", pattern, list, ids.__getitem__) == []
+    assert tinker_client.encode("plain", pattern, lambda s: [len(s)], ids.__getitem__) == [5]
+
+
+def test_the_harness_uses_grouped_requests_when_the_client_has_them(tasks):
+    client, ts = tasks
+    calls = types.SimpleNamespace(many=0)
+    plain = train_mi.cross_score(FakeServer("fake", prompt.model_meta()),
+                                 [train_mi.make_group(t, client.generate_many(
+                                     t["prompt"], 4, temperature=1.0, max_tokens=64), IDS,
+                                     client.detokenize, 16) for t in ts])
+
+    class Counting(Fake):
+        def score_many(self, pairs):
+            calls.many += 1
+            return super().score_many(pairs)
+
+    counting = Counting("fake", prompt.model_meta())
+    m = train_mi.measure(counting, counting, ts, CFG, masked=False)
+    assert calls.many == 2  # one for the cross-scores of every group, one for the reference
+    assert m["mi"] == plain
