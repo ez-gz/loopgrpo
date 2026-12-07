@@ -207,6 +207,25 @@ class FakeServer:
         return [-0.05 if number in self.detokenize(prefix[last:]) else -2.0] * len(target)
 
 
+class Cutter(FakeServer):
+    """Always right after its whole CoT. Odd seeds state the result early,
+    even seeds late; after a cut CoT the answer is right only if the result
+    is still in view."""
+    def generate(self, ptoks, *, temperature, max_tokens, seed):
+        gold = self._gold(self.detokenize(ptoks))
+        if ptoks[-1] == IDS["text_tag"]:  # a cut turn: only the answer is left to write
+            last = max(i for i, t in enumerate(ptoks) if t == IDS["thinking_tag"])
+            seen = f"result is {gold}." in self.detokenize(ptoks[last:])
+            toks = [*self.tokenize(f"Answer: {gold if seen else gold + 1}"),
+                    IDS["end_message"], IDS["eos"]]
+        else:
+            pad, says = "check the next cell and move on. " * 3, f"the result is {gold}. "
+            toks = _turn(self.tokenize(says + pad if seed % 2 else pad + says),
+                         self.tokenize(f"Answer: {gold}"))
+        return {"tokens": toks, "logprobs": [-0.05] * len(toks), "finish": "eos",
+                "prompt_n": 9, "cache_n": 0, "prompt_ms": 1.0, "predicted_ms": 10.0 * len(toks)}
+
+
 def test_pipeline_end_to_end_on_a_fake_server(tmp_path, monkeypatch):
     cfg = yaml.safe_load(Path("configs/phase6a.yaml").read_text())
     cfg |= {"samples_per_item": 4, "causal_samples_per_item": 1,
@@ -301,24 +320,6 @@ def test_cut_turn_keeps_part_of_the_cot_and_the_block_markers():
 def test_the_cut_condition_gives_answers_that_vary(tmp_path, monkeypatch):
     """The real model's second pilot: with its whole CoT every answer was right,
     so the MI estimate had nothing to measure. Cut the CoT and answer again."""
-    class Cutter(FakeServer):
-        """Always right after its whole CoT. Odd seeds state the result early,
-        even seeds late; after a cut CoT the answer is right only if the result
-        is still in view."""
-        def generate(self, ptoks, *, temperature, max_tokens, seed):
-            gold = self._gold(self.detokenize(ptoks))
-            if ptoks[-1] == IDS["text_tag"]:  # a cut turn: only the answer is left to write
-                last = max(i for i, t in enumerate(ptoks) if t == IDS["thinking_tag"])
-                seen = f"result is {gold}." in self.detokenize(ptoks[last:])
-                toks = [*self.tokenize(f"Answer: {gold if seen else gold + 1}"),
-                        IDS["end_message"], IDS["eos"]]
-            else:
-                pad, says = "check the next cell and move on. " * 3, f"the result is {gold}. "
-                toks = _turn(self.tokenize(says + pad if seed % 2 else pad + says),
-                             self.tokenize(f"Answer: {gold}"))
-            return {"tokens": toks, "logprobs": [-0.05] * len(toks), "finish": "eos",
-                    "prompt_n": 9, "cache_n": 0, "prompt_ms": 1.0, "predicted_ms": 10.0 * len(toks)}
-
     cfg = yaml.safe_load(Path("configs/phase6a.yaml").read_text())
     cfg |= {"samples_per_item": 4, "causal_samples_per_item": 1, "cut_fraction": 0.5,
             "controls": {"items_per_bank": 2, "passes": [3]},

@@ -5,7 +5,7 @@ import pytest
 
 from loopgrpo import mi_objective as mo, prompt, train_mi
 from loopgrpo.clients import tinker_client
-from test_cot import IDS, FakeServer
+from test_cot import IDS, Cutter, FakeServer
 
 CFG = {"shots": 0, "style": "cot", "reasoning_effort": "high", "temperature": 1.0,
        "max_tokens": 64, "samples_per_prompt": 4, "answer_max_tokens": 16, "ratio_clip": 1.0}
@@ -20,17 +20,24 @@ class Fake(FakeServer):
         return [self.generate(ptoks, temperature=temperature, max_tokens=max_tokens, seed=k)
                 for k in range(n)]
 
+    def score(self, prefix, target):
+        if IDS["thinking_tag"] in target:  # a whole turn: what generation reported
+            return [-0.05] * len(target)
+        return super().score(prefix, target)
+
     def score_many(self, pairs):
         return [self.score(p, t) for p, t in pairs]
 
 
 class Sceptic(Fake):
-    """A reference policy that finds every answer less likely than the sampler did,
-    and an answer that ends in an odd digit less likely still."""
+    """A reference policy that finds every CoT token 0.01 nats less likely than the
+    sampler did, the answer's first token 0.2 nats less likely, and 0.5 nats when
+    the answer ends in an odd digit."""
 
     def score(self, prefix, target):
         odd = int(self.detokenize(target).strip()[-1]) % 2
-        return [-0.05 - 0.2 - 0.3 * odd] + [-0.05] * (len(target) - 1)
+        a0 = target.index(IDS["text_tag"]) + 1
+        return [-0.06] * a0 + [-0.05 - 0.2 - 0.3 * odd] + [-0.05] * (len(target) - a0 - 1)
 
 
 @pytest.fixture
@@ -62,7 +69,7 @@ def test_measuring_a_batch_gives_mi_where_the_cot_states_the_answer(tasks):
     # With the answer blanked out of the CoT, the CoT says nothing about it.
     assert s["masked_mi"] == pytest.approx(0.0, abs=1e-9)
     # The reference policy is the sampling policy: no divergence.
-    assert s["chi2"] == pytest.approx(0.0, abs=1e-9)
+    assert s["chi2"] == pytest.approx(0.0, abs=1e-9) and s["cot_drift"] == 0.0
     lo, hi = train_mi.interval(m, "mi")[1:]
     assert lo - 1e-9 <= s["mi"] <= hi + 1e-9
 
@@ -75,6 +82,7 @@ def test_advantages_sit_on_the_cot_and_the_answer_and_nowhere_else(tasks):
     flat = sorted({round(x, 6) for rs in m["ratios"] for x in rs})
     assert flat == pytest.approx([math.exp(0.2), math.exp(0.5)])
     assert train_mi.stats(m)["chi2"] > 0
+    assert train_mi.stats(m)["cot_drift"] == pytest.approx(0.01)
     data = train_mi.advantages(m, beta=1.0, alpha=0.75)
     assert len(data) == 8
     for task, row, adv in data:
@@ -166,3 +174,33 @@ def test_the_harness_uses_grouped_requests_when_the_client_has_them(tasks):
     m = train_mi.measure(counting, counting, ts, CFG, masked=False)
     assert calls.many == 2  # one for the cross-scores of every group, one for the reference
     assert m["mi"] == plain
+
+
+def test_training_on_cut_turns_rewards_the_cots_that_say_the_result_early(tasks):
+    _, ts = tasks
+
+    class CutFake(Cutter, Fake):
+        """Odd samples state the result in the first half of the CoT, even samples
+        in the second; after a cut CoT the answer is right only if it was stated."""
+
+    CutFake.gold = Fake.gold
+    client = CutFake("fake", prompt.model_meta())
+    cfg = CFG | {"cut_fraction": 0.5, "cut_answer_tokens": 8}
+    m = train_mi.measure(client, client, ts[:1], cfg, masked=True)
+    s = train_mi.stats(m)
+    assert s["whole_accuracy"] == 1.0 and s["accuracy"] == 0.5 and s["usable"] == 1.0
+    assert s["answer_entropy"] == pytest.approx(math.log(2))
+    (g,), (whole,) = m["groups"], m["whole"]
+    for r, w in zip(g["rows"], whole["rows"]):
+        a, b = r["cot"]
+        assert b - a == (w["cot"][1] - w["cot"][0]) // 2
+        assert r["tokens"][:b] == w["tokens"][:b] and r["logprobs"][:b] == w["logprobs"][:b]
+        # The markers the cut turn was given carry no sampled log-prob.
+        assert r["logprobs"][b: r["answer"][0]] == [0.0] * (r["answer"][0] - b)
+    mi = [x["nats"] for x in m["mi"][0]]
+    assert mi[1] > 0.5 and mi[3] > 0.5 and mi[0] == pytest.approx(0.0) == mi[2]
+    data = train_mi.advantages(m, beta=0.0, alpha=0.75)
+    cot_adv = [adv[row["cot"][0]] for _, row, adv in data]
+    assert cot_adv[0] < 0 < cot_adv[1] and cot_adv[2] < 0 < cot_adv[3]
+    for _, row, adv in data:
+        assert all(x == 0.0 for x in adv[row["cot"][1]:])  # beta 0: nothing on the answer

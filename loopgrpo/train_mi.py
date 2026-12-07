@@ -11,6 +11,14 @@ advantage per token (`mi_objective`); take one policy-gradient step with
 Tinker's importance-sampling loss. Held-out prompts are measured the same way
 every few steps, with MI also under CoTs whose answer is masked.
 
+`cut_fraction` (0 = off) trains on cut turns instead: keep that fraction of each
+sampled CoT, close the thinking block, sample a fresh answer. The base model's
+whole CoT settles its answer (8 samples of a prompt give one answer), which
+leaves the MI reward at its ceiling of 0; after part of a CoT the answer varies
+and the reward has something to raise. The MI advantage then sits on the kept
+CoT tokens only: the tokens cut away get no credit, though they set where the
+cut falls.
+
 Everything up to the Tinker calls is plain Python over a client with
 `generate_many`, `score_many`, `tokenize`, `detokenize` and `marker_ids`
 (`clients/tinker_client.py`), so the loop is tested on a fake one.
@@ -43,11 +51,30 @@ def make_tasks(entries: list[dict], seed_base: int, client, cfg: dict) -> list[d
     return out
 
 
-def sample_groups(client, tasks: list[dict], n: int, cfg: dict) -> list[list[dict]]:
-    kw = {"temperature": cfg["temperature"], "max_tokens": cfg["max_tokens"]}
+def _draw(client, prompts: list[list[int]], n: int, cfg: dict, max_tokens: int) -> list[list[dict]]:
+    kw = {"temperature": cfg["temperature"], "max_tokens": max_tokens}
     if hasattr(client, "generate_groups"):
-        return client.generate_groups([t["prompt"] for t in tasks], n, **kw)
-    return [client.generate_many(t["prompt"], n, **kw) for t in tasks]
+        return client.generate_groups(prompts, n, **kw)
+    return [client.generate_many(p, n, **kw) for p in prompts]
+
+
+def cut_groups(client, whole: list[dict], cfg: dict) -> list[dict]:
+    """Every usable turn of every group, cut to `cut_fraction` of its CoT and
+    answered afresh. A cut turn carries the sampled log-probs of the CoT tokens
+    it keeps and of its new answer; the closing markers it was given get 0."""
+    ids, cuts = client.marker_ids(), []
+    for gi, g in enumerate(whole):
+        for r in g["rows"]:
+            head = mon.cut_turn(r, cfg["cut_fraction"])
+            kept = len(head) - (r["answer"][0] - r["cot"][1])
+            cuts.append((gi, head, r["logprobs"][:kept] + [0.0] * (len(head) - kept)))
+    drawn = _draw(client, [whole[gi]["task"]["prompt"] + head for gi, head, _ in cuts], 1, cfg,
+                  cfg["cut_answer_tokens"])
+    turns = [[] for _ in whole]
+    for (gi, head, lps), (g,) in zip(cuts, drawn):
+        turns[gi].append({**g, "tokens": head + g["tokens"], "logprobs": lps + g["logprobs"]})
+    return [make_group(g["task"], ts, ids, client.detokenize, cfg["answer_max_tokens"])
+            for g, ts in zip(whole, turns)]
 
 
 def make_group(task: dict, turns: list[dict], ids: dict, detok, cap: int) -> dict:
@@ -100,40 +127,52 @@ def cross_score(client, groups: list[dict], masked: bool = False) -> list[list[d
     return out
 
 
-def ratios(ref, groups: list[dict], clip: float) -> list[list[float]]:
-    """Per group, per usable turn: the probability of the turn's answer given its
-    CoT under the sampling policy over that under the reference policy."""
-    pairs = [(ctx, list(g["answers"][g["answer_of"][i]]))
-             for g in groups for i, ctx in enumerate(_contexts(g, False, None))]
-    lp_ref = iter(ref.score_many(pairs))
-    out = []
-    for g in groups:
-        rs = []
-        for i, r in enumerate(g["rows"]):
-            a0, n = r["answer"][0], len(g["answers"][g["answer_of"][i]])
-            rs.append(mo.sequence_ratio(r["logprobs"][a0: a0 + n], next(lp_ref), clip))
+def ratios(ref, groups: list[dict], clip: float) -> tuple[list[list[float]], list[list[float]]]:
+    """Per group, per usable turn, from the turn rescored under the reference
+    policy: the probability of the turn's answer given its CoT under the
+    sampling policy over that under the reference policy; and the mean
+    log-ratio of its CoT tokens (how far the CoT policy has moved, in nats a
+    token)."""
+    ends = [[r["answer"][0] + len(g["answers"][g["answer_of"][i]]) for i, r in enumerate(g["rows"])]
+            for g in groups]
+    lp_ref = iter(ref.score_many([(g["task"]["prompt"], r["tokens"][:end])
+                                  for g, es in zip(groups, ends) for r, end in zip(g["rows"], es)]))
+    out, drift = [], []
+    for g, es in zip(groups, ends):
+        rs, ds = [], []
+        for r, end in zip(g["rows"], es):
+            lp, (a, b), a0 = next(lp_ref), r["cot"], r["answer"][0]
+            rs.append(mo.sequence_ratio(r["logprobs"][a0:end], lp[a0:end], clip))
+            ds.append(cot.mean(x - y for x, y in zip(r["logprobs"][a:b], lp[a:b])))
         out.append(rs)
-    return out
+        drift.append(ds)
+    return out, drift
 
 
 def measure(client, ref, tasks: list[dict], cfg: dict, masked: bool) -> dict:
     """Sample and score a batch of prompts: the groups, their MI estimates, the
     ratios to the reference policy, and the seconds each part took."""
     ids, t0 = client.marker_ids(), time.time()
-    turns = sample_groups(client, tasks, cfg["samples_per_prompt"], cfg)
-    groups = [make_group(t, g, ids, client.detokenize, cfg["answer_max_tokens"])
-              for t, g in zip(tasks, turns)]
+    turns = _draw(client, [t["prompt"] for t in tasks], cfg["samples_per_prompt"], cfg,
+                  cfg["max_tokens"])
+    whole = [make_group(t, g, ids, client.detokenize, cfg["answer_max_tokens"])
+             for t, g in zip(tasks, turns)]
+    groups = cut_groups(client, whole, cfg) if cfg.get("cut_fraction") else whole
     t1 = time.time()
+    rs, drift = ratios(ref, groups, cfg["ratio_clip"])
     out = {"groups": groups, "mi": cross_score(client, groups),
            "masked": cross_score(client, groups, masked=True) if masked else None,
-           "ratios": ratios(ref, groups, cfg["ratio_clip"])}
+           "ratios": rs, "cot_drift": drift, "whole": whole}
     return out | {"sample_s": t1 - t0, "score_s": time.time() - t1}
 
 
 def stats(m: dict) -> dict:
     """Numbers for a measured batch. Rates are over all sampled turns; MI is in
-    nats per usable turn of a group that has at least two."""
+    nats per usable turn of a group that has at least two. The `whole_` numbers
+    are of the turns as first sampled, which differ from the rest only when
+    training is on cut turns."""
     groups = m["groups"]
+    sampled = [r for g in m["whole"] for r in g["every"]]
     every = [r for g in groups for r in g["every"]]
     rows = [r for g in groups for r in g["rows"]]
     flat = [x for rs in m["ratios"] for x in rs]
@@ -143,6 +182,10 @@ def stats(m: dict) -> dict:
         return cot.mean(xs)
 
     out = {
+        "whole_accuracy": cot.mean(r["reward"] for r in sampled),
+        "whole_usable": cot.mean(r["usable"] for r in sampled),
+        "whole_hit_limit": cot.mean(r["finish"] == "limit" for r in sampled),
+        "whole_cot_tokens": cot.mean(r["n_cot_tokens"] for r in sampled if r["usable"]),
         "n_turns": len(every), "usable": cot.mean(r["usable"] for r in every),
         "accuracy": cot.mean(r["reward"] for r in every),
         "hit_limit": cot.mean(r["finish"] == "limit" for r in every),
@@ -152,7 +195,8 @@ def stats(m: dict) -> dict:
                                    for g in groups if len(g["rows"]) > 1),
         "mi": mi_mean(m["mi"], "nats"), "mi_per_token": mi_mean(m["mi"], "per_token"),
         "chi2": mo.chi2(flat) if flat else float("nan"),
-        "sampled_tokens": sum(len(r["tokens"]) for r in every),
+        "cot_drift": cot.mean(x for ds in m["cot_drift"] for x in ds),
+        "sampled_tokens": sum(len(r["tokens"]) for r in sampled),
         "sample_s": m["sample_s"], "score_s": m["score_s"],
     }
     if m["masked"] is not None:
@@ -182,7 +226,8 @@ def interval(m: dict, key: str, masked: bool = False) -> tuple:
     if key == "mi":
         per = [[x["nats"] for x in g] for g in (m["masked"] if masked else m["mi"]) if g]
     else:
-        per = [[float(r[key]) for r in g["every"]] for g in m["groups"]]
+        which, _, key = key.rpartition(":")
+        per = [[float(r[key]) for r in g["every"]] for g in m[which or "groups"]]
     return cot.bootstrap(per, cot.mean)["value"]
 
 
@@ -233,7 +278,8 @@ def train(args) -> None:
         m = measure(cur, ref, held, cfg, masked=True)
         row = {"step": step, **stats(m)}
         for name, key, masked in (("mi", "mi", False), ("masked_mi", "mi", True),
-                                  ("accuracy", "reward", False), ("usable", "usable", False)):
+                                  ("accuracy", "reward", False), ("usable", "usable", False),
+                                  ("whole_accuracy", "whole:reward", False)):
             row[name + "_ci"] = list(interval(m, key, masked))
         with (out / "eval.jsonl").open("a") as fh:
             fh.write(json.dumps(row) + "\n")
@@ -247,10 +293,12 @@ def train(args) -> None:
                                          "cot_text": r["cot_text"] or r["open_text"],
                                          "answer_text": r["answer_text"]},
                                         ensure_ascii=False) + "\n")
-        print(f"eval {step}: accuracy {row['accuracy']:.3f}, usable {row['usable']:.2f}, "
+        print(f"eval {step}: whole accuracy {row['whole_accuracy']:.3f} (CoT "
+              f"{row['whole_cot_tokens']:.0f} tokens), accuracy {row['accuracy']:.3f}, usable "
+              f"{row['usable']:.2f}, "
               f"MI {row['mi']:.3f}, masked MI {row['masked_mi']:.3f}, entropy "
-              f"{row['answer_entropy']:.3f}, chi2 {row['chi2']:.4f}, CoT {row['cot_tokens']:.0f} "
-              f"tokens, {row['sample_s'] + row['score_s']:.0f} s", flush=True)
+              f"{row['answer_entropy']:.3f}, chi2 {row['chi2']:.4f}, drift {row['cot_drift']:.4f}, CoT "
+              f"{row['cot_tokens']:.0f} tokens, {row['sample_s'] + row['score_s']:.0f} s", flush=True)
 
     cur = policy()
     for step in range(cfg["max_steps"]):
@@ -272,9 +320,10 @@ def train(args) -> None:
                 "elapsed_s": time.time() - t_run, "requests": ref.requests + cur.requests}
         with (out / "steps.jsonl").open("a") as fh:
             fh.write(json.dumps(row) + "\n")
-        print(f"step {step}: {len(data)} turns, accuracy {row['accuracy']:.2f}, MI "
+        print(f"step {step}: {len(data)} turns, whole accuracy {row['whole_accuracy']:.2f}, "
+              f"accuracy {row['accuracy']:.2f}, MI "
               f"{row['mi']:.3f}, entropy {row['answer_entropy']:.2f}, chi2 {row['chi2']:.4f}, "
-              f"beta {row['beta']:.3f}, CoT {row['cot_tokens']:.0f} tokens, sample "
+              f"drift {row['cot_drift']:.4f}, beta {row['beta']:.3f}, CoT {row['cot_tokens']:.0f} tokens, sample "
               f"{row['sample_s']:.0f} s, score {row['score_s']:.0f} s, train {row['train_s']:.0f} s",
               flush=True)
     evaluate(cfg["max_steps"], cur)
