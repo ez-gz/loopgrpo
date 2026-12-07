@@ -88,11 +88,15 @@ class Markers:
 
 
 def find_markers(tok) -> Markers:
-    special = getattr(tok, "extra_special_tokens", None)
-    if not isinstance(special, dict):
-        special = tok.init_kwargs.get("extra_special_tokens")
-    if not isinstance(special, dict):
-        special = {}
+    # The checkpoint names its block tokens (`end_message`, `content_thinking`) in
+    # tokenizer_config.json. Where the loaded tokenizer keeps those names has moved
+    # between Transformers versions; 5.26 has them in special_tokens_map only.
+    special = {}
+    for source in (getattr(tok, "extra_special_tokens", None), tok.init_kwargs.get("extra_special_tokens"),
+                   tok.init_kwargs.get("model_specific_special_tokens"),
+                   getattr(tok, "special_tokens_map", None)):
+        if isinstance(source, dict):
+            special.update({k: str(v) for k, v in source.items() if v})
     vocab = tok.get_vocab()
     thinking = special.get("content_thinking") or (
         THINK_FALLBACK if THINK_FALLBACK in vocab else None)
@@ -102,6 +106,21 @@ def find_markers(tok) -> Markers:
         raise SystemExit(f"block markers are not single tokens: {missing}")
     return Markers(cut=tuple(cut), cut_ids=tuple(vocab[t] for t in cut),
                    thinking_id=vocab[thinking] if thinking else None)
+
+
+def check_markers(tok, m: Markers, template_kwargs: dict) -> None:
+    """The token the chat template writes after a finished answer must end the
+    answer block. If it does not, generation runs on past the answer, the answer
+    text keeps that token, nothing parses and every reward is 0, with no error."""
+    probe = "71417"
+    text = tok.apply_chat_template(
+        [{"role": "user", "content": "q"}, {"role": "assistant", "content": probe}],
+        tokenize=False, **template_kwargs)
+    after = text[text.rindex(probe) + len(probe):].lstrip()
+    closer = next((t for t in tok.all_special_tokens if after.startswith(t)), None)
+    if closer and closer not in m.cut:
+        raise SystemExit(f"the chat template ends an answer with {closer}, which is not among the "
+                         f"block markers {m.cut}: answers would not parse")
 
 
 def render(tok, messages: list[dict], template_kwargs: dict) -> str:
@@ -421,6 +440,7 @@ def train(args) -> None:
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
     m = find_markers(tok)
+    check_markers(tok, m, cfg.get("chat_template_kwargs") or {})  # before the load: it is free
     model = load_model(mc)
     model.generation_config.eos_token_id = list(m.cut_ids)
 

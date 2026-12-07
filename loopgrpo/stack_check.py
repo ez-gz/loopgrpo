@@ -65,6 +65,7 @@ def tf(args) -> None:
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
     m = T.find_markers(tok)
+    T.check_markers(tok, m, cfg.get("chat_template_kwargs") or {})
     rows = T.to_rows(records(cfg, args.limit), tok, cfg.get("chat_template_kwargs") or {})
     t0 = time.time()
     model = T.load_model(mc).to(args.device).eval()

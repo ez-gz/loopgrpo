@@ -67,6 +67,48 @@ class FakeTok:
 M = T.Markers(cut=("<eos>", "<think>"), cut_ids=(0, 1), thinking_id=1)
 
 
+class NamedTok:
+    """A tokenizer that names its block tokens the way the looped model's does."""
+    eos_token = "<|end_sampling|>"
+    all_special_tokens = ("<|end_sampling|>", "<|end_message|>", "<|thinking|>", "<|model|>")
+
+    def __init__(self, **where):
+        self.init_kwargs = where.get("init_kwargs", {})
+        self.special_tokens_map = where.get("special_tokens_map", {"eos_token": self.eos_token})
+        self.extra_special_tokens = where.get("extra_special_tokens", [])
+
+    def get_vocab(self):
+        return {t: i for i, t in enumerate(self.all_special_tokens)}
+
+    def apply_chat_template(self, messages, tokenize=False, **kwargs):
+        return "".join(f"<|model|>{m['content']}<|end_message|>" for m in messages)
+
+
+NAMES = {"end_message": "<|end_message|>", "content_thinking": "<|thinking|>"}
+
+
+@pytest.mark.parametrize("where", [
+    {"special_tokens_map": {"eos_token": "<|end_sampling|>", **NAMES}},  # Transformers 5.26
+    {"init_kwargs": {"model_specific_special_tokens": NAMES}},
+    {"init_kwargs": {"extra_special_tokens": NAMES}},
+    {"extra_special_tokens": NAMES},
+])
+def test_block_markers_are_found_wherever_the_tokenizer_keeps_their_names(where):
+    tok = NamedTok(**where)
+    m = T.find_markers(tok)
+    assert m.cut == ("<|end_sampling|>", "<|end_message|>", "<|thinking|>")
+    assert m.cut_ids == (0, 1, 2) and m.thinking_id == 2
+    T.check_markers(tok, m, {})
+
+
+def test_a_missing_end_of_answer_marker_stops_the_run():
+    tok = NamedTok()  # names nowhere: only the end-of-sequence token is found
+    m = T.find_markers(tok)
+    assert m.cut == ("<|end_sampling|>",)
+    with pytest.raises(SystemExit, match="would not parse"):
+        T.check_markers(tok, m, {})
+
+
 def enc(text, *tail):
     return [ord(c) for c in text] + list(tail)
 
