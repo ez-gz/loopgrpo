@@ -3,5 +3,8 @@ phase1b|scripts/run_sweep.sh configs/phase1b_mix.yaml phase1b
 phase1_p24|PASSES="2 4" scripts/run_sweep.sh configs/phase1_sweep.yaml phase1_p24
 # Real weights in Transformers (experts packed, about 21 GiB) against llama.cpp on the same items.
 stack_check|scripts/stack_check.sh
+# Sampled answers at the trainer's temperature: accuracy and mixed-reward rate per rung, to set
+# beside Phase 1b's llama.cpp table. 24 held-out items, 8 samples each, 3 passes.
+sampled_check|scripts/sampled_check.sh
 # Two GRPO steps on the real weights: LoRA on attention only, groups of 2 (what fits a Mac).
 real_grpo_mps|scripts/grpo_check.sh

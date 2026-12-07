@@ -137,6 +137,18 @@ def test_reward_grades_the_answer_block_and_flags_thinking():
     assert logged["no_signal"] == 0.0
 
 
+def test_reward_keeps_the_sampled_rows_when_given_a_file(tmp_path):
+    item, _ = reward_inputs([])
+    _, kw = reward_inputs([enc(f" {item['answer']}", 0), enc(" 9", 0)])
+    r = T.Reward(FakeTok(), M, passes=None, dump=tmp_path / "train_samples.jsonl")
+    r(**kw)
+    r(**kw)
+    rows = [json.loads(line) for line in (tmp_path / "train_samples.jsonl").read_text().splitlines()]
+    assert [row["call"] for row in rows] == [0, 0, 1, 1]
+    assert rows[0]["gold"] == item["answer"] and rows[0]["reward"] == 1.0
+    assert rows[1]["reward"] == 0.0 and rows[1]["answer_text"].strip() == "9"
+
+
 def test_zero_reward_reports_no_signal():
     item, _ = reward_inputs([])
     _, kw = reward_inputs([enc(f" {item['answer']}", 0), enc(" 9", 0)])
