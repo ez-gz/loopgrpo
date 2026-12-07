@@ -58,6 +58,18 @@ def test_the_mix_config_differs_from_the_hard_one_only_in_its_items():
         monitorability.load(args)
 
 
+def test_gap_stats_compares_two_stacks_token_by_token():
+    same = {"tf": [-0.1, -2.0, -0.5, -0.3], "llama": [-0.1, -2.0, -0.5, -0.3], "answer": [2, 4]}
+    s = monitorability.gap_stats([same])
+    assert s["match"] and s["mean_abs_gap"] == 0.0 and s["answer_tokens"] == 2
+    off = {"tf": [-0.1, -2.0, -0.5, -0.3], "llama": [-0.1, -2.0, -1.5, -0.3], "answer": [2, 4]}
+    s = monitorability.gap_stats([same, off])
+    assert s["max_abs_gap"] == 1.0 and s["answer_mean_abs_gap"] == 0.25
+    assert s["answer_sum_mean_abs_gap"] == 0.5 and s["share_within_tolerance"] == 0.875
+    assert not s["match"]  # the answer tokens are what the MI estimate reads
+    assert not monitorability.gap_stats([])["match"]
+
+
 def test_distinct_share_tells_a_loop_from_prose():
     prose = " ".join(f"w{i}" for i in range(200))
     assert cot.distinct_share(prose) == 1.0
