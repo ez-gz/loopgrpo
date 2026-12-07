@@ -22,6 +22,7 @@ first paid step.
 | A GRPO step runs end to end on the real weights: generation, real reward, loss, backward, held-out eval, adapter save | This Mac, BF16, experts packed, LoRA on attention only, 2 recheck_v2 prompts (780 tokens) with 4 samples each | Runs, 29 minutes for the step. Neither group had mixed reward (0 of 8 samples right, 7 of 8 parsed), so the loss was zero and nothing changed. Phase 1b has about half of 8-sample groups mixed on this bank, so two groups of 4 without signal is unremarkable |
 | An update on the real weights is finite and changes the model | The same step with a coin-flip reward, which guarantees mixed reward | Pass: largest weight change 1.0e-5, every weight finite, held-out KL from the base model 0.0 before and 0.0044 after, held-out answer still right |
 | A saved adapter reloads and reproduces the trainer's result | This Mac, the adapter from the coin-flip step, loaded into a fresh process with `stack_check tf --adapter --like` | Pass: same answer, and the same KL from the base model to every digit (0.004418046455612057). Attention LoRA only; expert LoRA needs the dense load |
+| Sampled answers, at the trainer's temperature, are right and mixed as often as Phase 1b measured on llama.cpp | This Mac, 6 recheck_v2 prompts with 8 samples each, 3 passes (the run was stopped at its time limit after 6 of 16) | Not settled. 92% of samples parse. No-reference rung: accuracy 0.375, 2 of 3 groups mixed (Phase 1b: 0.375 and 0.50). With-reference rung: 0 of 24 right in 3 groups (Phase 1b: 0.31 and 0.42); under Phase 1b's rates three all-wrong groups in a row is roughly a 1 in 10 event. Queued at scale on the 64 GB machine (`sampled_check`) |
 | Gradient checkpointing is effective through the trainer | Tiny model, GPU box | Pass: peak GPU memory 4.4 GB with it, 10.1 GB without, on the same run |
 | Transformers and llama.cpp give the same greedy answers on the same items | 64 GB machine | Queued (`stack_check`), not run yet |
 
@@ -128,14 +129,19 @@ every expert in every layer.
 ## Next, still free: the 64 GB machine
 
 The Phase 1 sweep at 2 and 4 passes finished there at 18:15 on 2026-12-06 (branch
-`results-64gb`, `results/phase1_p24/sweep_summary.csv`). Two jobs follow it; the first started
+`results-64gb`, `results/phase1_p24/sweep_summary.csv`). Three jobs follow it; the first started
 then.
 
 1. `stack_check`: the real model in Transformers and llama.cpp (Q8_0) answer the same 24 held-out
    items at temperature 0, at 1 and 3 passes. Output: `results/phase3_prep/stack_check.csv`, with
    accuracy on each stack, the share of identical answers and whether the prompts were byte for
    byte the same. This is Gate 3's fidelity check on a small sample, without the GPU.
-2. `real_grpo_mps`: two GRPO steps on the real weights with LoRA on attention only and groups of
+2. `sampled_check`: 8 samples at temperature 1.0 for each of 24 held-out items at 3 passes, in
+   Transformers. Output: `results/phase3_prep/sampled.csv`, accuracy and the share of groups
+   with mixed reward per rung, in the columns of `results/phase1b/sweep_summary.csv`. Gate 3
+   asks for at least 30% of groups with signal at every step and Phase 4's budget assumes
+   Phase 1b's rates; the greedy comparison above cannot confirm them.
+3. `real_grpo_mps`: two GRPO steps on the real weights with LoRA on attention only and groups of
    2 instead of 8, which is what fits. Beyond the steps already run on this Mac it adds the long
    prompts (sudoku and recon, up to 2,800 tokens) in generation and in the loss, and a second
    look at whether real groups carry mixed reward. With groups of 2 there is roughly a one in

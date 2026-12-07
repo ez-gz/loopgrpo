@@ -37,6 +37,25 @@ def test_agreement_counts_identical_answers_by_item():
     assert stack_check.agreement(scored, like) == {"n": 2, "same_answer": 1}
 
 
+def test_sampled_summary_reports_rates_per_rung(tmp_path):
+    def row(item, rung, reward, predicted):
+        return {"item_id": item, "bank": "recon", "rung": rung, "reward": reward,
+                "predicted": predicted, "parsed": True, "thought": False, "shot_echo": False,
+                "repetition": False, "n_tokens": 3, "passes": 3}
+
+    run = tmp_path / "run"
+    run.mkdir()
+    sampled = [row("a", "r1", 1.0, 5), row("a", "r1", 0.0, 6), row("b", "r1", 0.0, 7),
+               row("b", "r1", 0.0, 7), row("c", "r2", 1.0, 1), row("c", "r2", 1.0, 1)]
+    (run / "sampled_p3.jsonl").write_text("".join(json.dumps(r) + "\n" for r in sampled))
+    stack_check.sampled_summary(argparse.Namespace(run=str(run), out=str(tmp_path / "out")))
+    table = {r["rung"]: r for r in csv.DictReader((tmp_path / "out" / "sampled.csv").open())}
+    # One of r1's two items has samples that disagree on reward: that is the GRPO signal.
+    assert float(table["r1"]["accuracy"]) == 0.25 and float(table["r1"]["reward_mixed"]) == 0.5
+    assert float(table["r2"]["accuracy"]) == 1.0 and float(table["r2"]["reward_mixed"]) == 0.0
+    assert table["ALL"]["n_items"] == "3" and table["ALL"]["passes"] == "3"
+
+
 def test_compare_refuses_different_item_sets(tmp_path):
     for name, answers in (("tf_p1", {"recon/0": "7"}), ("llama_p1", {"recon/1": "7"})):
         (tmp_path / f"{name}.jsonl").write_text(rows(answers, 1))

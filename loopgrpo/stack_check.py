@@ -14,6 +14,15 @@ temperature 0, and the answers are compared item by item.
 and also records that the pass count changes the logits. Raw rows stay under
 runs/; `compare` writes the summary to commit.
 
+`sampled` asks the other question GRPO depends on: sampled at the trainer's
+temperature, are answers right as often, and groups mixed as often, as Phase 1
+measured on llama.cpp? `sampled-summary` writes the rates per rung.
+
+    python -m loopgrpo.stack_check sampled --config CONFIG --passes 3 --limit 8 \
+        --out runs/sampled_check
+    python -m loopgrpo.stack_check sampled-summary --run runs/sampled_check \
+        --out results/phase3_prep
+
 `tf` is also the path that reloads a saved adapter. `--adapter DIR` puts it on
 the model, and `--like ROWS` scores exactly the items of another run's rows
 (a trainer's heldout_samples/stepN.jsonl) and counts identical answers:
@@ -138,6 +147,90 @@ def tf(args) -> None:
             "torch": torch.__version__})
 
 
+def sampled(args) -> None:
+    """Sample answers the way the trainer does and keep every scored row.
+
+    Phase 1 measured accuracy and the share of groups with mixed reward on
+    llama.cpp. GRPO's signal depends on the same rates holding in Transformers,
+    and the greedy comparison says nothing about them.
+    """
+    import torch
+    from transformers import AutoTokenizer
+
+    cfg = config(args)
+    mc = {**cfg["model"], "experts": args.experts, "passes": args.passes[0], "device": args.device}
+    tok = AutoTokenizer.from_pretrained(mc["id"], revision=mc.get("revision"))
+    if tok.pad_token is None:
+        tok.pad_token = tok.eos_token
+    m = T.find_markers(tok)
+    tk = cfg.get("chat_template_kwargs") or {}
+    T.check_markers(tok, m, tk)
+    # Short prompts first: the cheap banks report before the long ones are tried.
+    rows = sorted(T.to_rows(records(cfg, args.limit), tok, tk), key=lambda r: len(r["prompt"]))
+    model = T.load_model(mc).to(args.device).eval()
+    runcard.write(Path(args.out) / "runcard.json", kind="sampled_check", passes=args.passes,
+                  seed=cfg["seed"], config=cfg | {"limit": args.limit, "experts": args.experts,
+                                                  "group": args.group})
+    g = cfg["grpo"]
+    for p in args.passes:
+        T.set_passes(model.config, p)
+        path = Path(args.out) / f"sampled_p{p}.jsonl"
+        path.write_text("")
+        torch.manual_seed(cfg["seed"])
+        t0 = time.time()
+        for k, row in enumerate(rows):
+            enc = tok([row["prompt"]], return_tensors="pt").to(args.device)
+            n_prompt = enc["input_ids"].shape[1]
+            # Memory follows the tokens in a call, so long prompts take their group in pieces.
+            per_call = max(1, min(args.group, args.batch_tokens // n_prompt))
+            done = []
+            while len(done) < args.group:
+                with torch.no_grad():
+                    seqs = model.generate(
+                        **enc, do_sample=True, temperature=g["temperature"], top_p=1.0, top_k=0,
+                        num_return_sequences=min(per_call, args.group - len(done)),
+                        max_new_tokens=g["max_completion_length"],
+                        eos_token_id=list(m.cut_ids), pad_token_id=tok.pad_token_id)
+                done += seqs[:, n_prompt:].tolist()
+                del seqs
+                T._release(args.device)
+            scored = [T.sample_row(tok, m, T._trim(ids, m.cut_ids), row) for ids in done]
+            with path.open("a") as f:
+                f.write("".join(json.dumps({**r, "passes": p}, ensure_ascii=False) + "\n" for r in scored))
+            print(f"p{p} {k + 1}/{len(rows)} {row['rung']} {n_prompt} tokens: "
+                  f"{sum(r['reward'] for r in scored):.0f}/{len(scored)} right, "
+                  f"{round(time.time() - t0)} s", flush=True)
+
+
+SAMPLED_COLUMNS = ("n_items", "n_samples", "accuracy", "reward_mixed", "answers_differ", "parsed",
+                   "clean", "mean_tokens")
+
+
+def sampled_summary(args) -> None:
+    """Rates per rung of the sampled rows, in the columns of Phase 1's sweep summary."""
+    run, out = Path(args.run), Path(args.out)
+    table = []
+    for path in sorted(run.glob("sampled_p*.jsonl")):
+        groups = defaultdict(list)
+        for r in map(json.loads, path.read_text().splitlines()):
+            groups[(r["bank"], r["rung"])].append(r)
+            groups[(r["bank"], "ALL")].append(r)
+        for (bank, rung), rs in sorted(groups.items()):
+            s = metrics.summarize(rs)
+            table.append({"passes": int(path.stem.split("_p")[1]), "bank": bank, "rung": rung,
+                          **{k: round(s[k], 4) for k in SAMPLED_COLUMNS}})
+    if not table:
+        raise SystemExit(f"no sampled rows under {run}")
+    out.mkdir(parents=True, exist_ok=True)
+    with (out / "sampled.csv").open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(table[0]))
+        w.writeheader()
+        w.writerows(table)
+    for row in table:
+        print(row)
+    print(f"{len(table)} rows -> {out}/sampled.csv")
+
+
 def llama(args) -> None:
     cfg = config(args)
     recs = records(cfg, args.limit)
@@ -220,10 +313,23 @@ def main(argv=None) -> None:
             p.add_argument("--like", help="score the items of these rows and count identical answers")
         else:
             p.add_argument("--server", required=True)
-    p = sub.add_parser("compare")
-    p.add_argument("--run", required=True)
+    p = sub.add_parser("sampled")
+    p.add_argument("--config", required=True)
+    p.add_argument("--passes", type=int, nargs="+", required=True)
+    p.add_argument("--limit", type=int, default=8, help="held-out items per task")
+    p.add_argument("--group", type=int, default=8, help="samples per item")
+    p.add_argument("--batch-tokens", type=int, default=6400,
+                   help="prompt tokens in one generate call, at most")
     p.add_argument("--out", required=True)
-    p.set_defaults(fn=compare)
+    p.add_argument("--set", action="append", metavar="KEY=VALUE", help="override a config value")
+    p.add_argument("--device", default="mps")
+    p.add_argument("--experts", default="packed", choices=["packed", "dense"])
+    p.set_defaults(fn=sampled)
+    for name, fn in (("compare", compare), ("sampled-summary", sampled_summary)):
+        p = sub.add_parser(name)
+        p.add_argument("--run", required=True)
+        p.add_argument("--out", required=True)
+        p.set_defaults(fn=fn)
     args = ap.parse_args(argv)
     args.fn(args)
 
