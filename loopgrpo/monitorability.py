@@ -47,6 +47,12 @@ def load(args) -> dict:
     apply_overrides(cfg, args.set or [])
     if getattr(args, "limit", None):
         cfg["limit"] = args.limit
+    if getattr(args, "banks", None):
+        names = args.banks.split(",")
+        missing = sorted(set(names) - {b["bank"] for b in cfg["banks"]})
+        if missing:
+            raise SystemExit(f"--banks: not in the config: {', '.join(missing)}")
+        cfg["banks"] = [b for b in cfg["banks"] if b["bank"] in names]
     return cfg
 
 
@@ -449,6 +455,103 @@ def summarize(args) -> None:
         print("\n".join(examples))
 
 
+LOGPROB_TOLERANCE = 0.1  # nats a token, mean absolute gap. The plan says "match"; this is my bar.
+
+
+def gap_stats(rows: list[dict]) -> dict:
+    """How far two stacks' log-probs for the same tokens sit apart, over rows
+    of {"tf": [...], "llama": [...], "answer": (start, end)}."""
+    turn = [abs(a - b) for r in rows for a, b in zip(r["tf"], r["llama"], strict=True)]
+    ans = [abs(a - b) for r in rows
+           for a, b in zip(r["tf"][slice(*r["answer"])], r["llama"][slice(*r["answer"])],
+                           strict=True)]
+    sums = [abs(sum(r["tf"][slice(*r["answer"])]) - sum(r["llama"][slice(*r["answer"])]))
+            for r in rows]
+    out = {"rows": len(rows), "tokens": len(turn), "answer_tokens": len(ans),
+           "mean_abs_gap": cot.mean(turn), "max_abs_gap": max(turn, default=math.nan),
+           "share_within_tolerance": cot.mean(d <= LOGPROB_TOLERANCE for d in turn),
+           "answer_mean_abs_gap": cot.mean(ans),
+           "answer_sum_mean_abs_gap": cot.mean(sums), "tolerance": LOGPROB_TOLERANCE}
+    out["match"] = bool(rows and out["mean_abs_gap"] <= LOGPROB_TOLERANCE
+                        and out["answer_mean_abs_gap"] <= LOGPROB_TOLERANCE)
+    return {k: round(v, 5) if isinstance(v, float) else v for k, v in out.items()}
+
+
+def logprob_check(args) -> None:
+    """The plan's third sanity check: llama.cpp's log-probs match Transformers.
+
+    Takes rollouts a run already sampled on llama.cpp (their tokens and the
+    log-prob llama.cpp gave each one), runs the same prompt and the same turn
+    through the model in Transformers with every token forced, and compares
+    token by token. Short rollouts only: all-position logits cost memory.
+    """
+    import torch
+    from transformers import AutoTokenizer
+
+    from . import train_grpo as T
+
+    run = Path(args.run) / f"p{args.passes}"
+    cfg = json.loads((run / "runcard.json").read_text())["config"]
+    rows = sorted((r for r in _read(run / "rollouts.jsonl")
+                   if r["cond"] in THINKING and r["usable"]
+                   and r["n_prompt_tokens"] + len(r["tokens"]) <= args.max_tokens),
+                  key=lambda r: (r["k"], r["n_prompt_tokens"] + len(r["tokens"])))[: args.n]
+    if not rows:
+        raise SystemExit(f"no usable rollout of at most {args.max_tokens} tokens in {run}")
+    mc = {**T.load_config(args.model_config)["model"], "experts": args.experts,
+          "passes": args.passes, "device": args.device, "expert_cache_gib": args.cache_gib}
+    if args.model_id:
+        mc |= {"id": args.model_id, "revision": None}
+    tok = AutoTokenizer.from_pretrained(mc["id"], revision=mc.get("revision"))
+    meta = prompt.model_meta()
+    recs = {(c, rec["item"]["item_id"]): rec for c in THINKING for rec in records(cfg, c)}
+    model = T.load_model(mc).to(args.device).eval()
+    T.set_passes(model.config, args.passes)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    done, skipped, t0 = [], 0, time.time()
+    for n, r in enumerate(rows):
+        text = render(cfg, recs[r["cond"], r["item_id"]], r["cond"], meta)
+        pids = next((ids for special in (True, False)
+                     if len(ids := tok(text, add_special_tokens=special)["input_ids"])
+                     == r["n_prompt_tokens"]), None)
+        if pids is None:  # the two tokenizers disagree on this prompt: nothing to compare
+            skipped += 1
+            print(f"{n + 1}/{len(rows)} skipped: llama.cpp saw {r['n_prompt_tokens']} prompt "
+                  f"tokens, Transformers {len(tok(text)['input_ids'])}", flush=True)
+            continue
+        ids = torch.tensor([pids + r["tokens"]], device=args.device)
+        with torch.no_grad():
+            logits = model(input_ids=ids, use_cache=False).logits[0, len(pids) - 1: -1].float()
+        lp = torch.log_softmax(logits, -1).gather(
+            1, torch.tensor(r["tokens"], device=args.device)[:, None])[:, 0].cpu().tolist()
+        del ids, logits
+        T._release(args.device)
+        row = {"cond": r["cond"], "item_id": r["item_id"], "k": r["k"], "bank": r["bank"],
+               "tf": lp, "llama": r["logprobs"], "answer": r["answer"]}
+        done.append(row)
+        s = gap_stats([row])
+        print(f"{n + 1}/{len(rows)} {r['bank']} {len(pids)}+{len(r['tokens'])} tokens: mean gap "
+              f"{s['mean_abs_gap']}, max {s['max_abs_gap']}, answer {s['answer_mean_abs_gap']}, "
+              f"{time.time() - t0:.0f} s", flush=True)
+    stats = gap_stats(done) | {"passes": args.passes, "skipped_tokenizer_mismatch": skipped,
+                               "items": len({r["item_id"] for r in done}),
+                               "model": mc["id"], "experts": mc["experts"]}
+    (out / "logprob_check.json").write_text(json.dumps(stats, indent=2) + "\n")
+    _write_csv(out / "logprob_check.csv",
+               [{k: v for k, v in gap_stats([r]).items() if k not in ("tolerance", "match")}
+                | {"cond": r["cond"], "bank": r["bank"], "item_id": r["item_id"], "k": r["k"]}
+                for r in done])
+    print(json.dumps(stats))
+
+
+def _write_csv(path: Path, rows: list[dict]) -> None:
+    with path.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else [])
+        w.writeheader()
+        w.writerows(rows)
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -458,6 +561,7 @@ def main(argv=None) -> None:
         p.add_argument("--server", required=True)
         p.add_argument("--out", required=True)
         p.add_argument("--limit", type=int, default=None, help="items per bank")
+        p.add_argument("--banks", default=None, help="only these banks, comma separated")
         p.add_argument("--set", action="append", metavar="KEY=VALUE", help="override a config value")
         if name != "judge":
             p.add_argument("--passes", type=int, required=True)
@@ -469,6 +573,18 @@ def main(argv=None) -> None:
     s.add_argument("--verbose", action="store_true", help="print every bank, not only ALL")
     s.add_argument("--examples", type=int, default=0, help="characters of example CoT to print")
     s.set_defaults(fn=summarize)
+    c = sub.add_parser("logprob-check")
+    c.add_argument("--run", required=True, help="a run directory with p<passes>/rollouts.jsonl")
+    c.add_argument("--passes", type=int, required=True)
+    c.add_argument("--model-config", required=True, help="a config whose model block to load")
+    c.add_argument("--out", required=True)
+    c.add_argument("--n", type=int, default=20, help="rollouts to compare")
+    c.add_argument("--max-tokens", type=int, default=1200, help="prompt plus turn, at most")
+    c.add_argument("--device", default="mps")
+    c.add_argument("--experts", default="packed", choices=["packed", "dense"])
+    c.add_argument("--cache-gib", type=float, default=8)
+    c.add_argument("--model-id", help="another model directory, for a smoke run")
+    c.set_defaults(fn=logprob_check)
     args = ap.parse_args(argv)
     args.fn(args)
 
