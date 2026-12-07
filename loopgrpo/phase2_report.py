@@ -20,7 +20,11 @@ MIN_RISE = 0.10  # Gate 2: held-out reward over the base model
 # What may differ between the Phase 4 config and the run that proves it.
 ALLOWED = {"model.id", "model.revision", "model.device", "model.passes"}
 SHORT_RUN = {"name", "grpo.max_steps"}  # a named, shortened run is still the same config
-CARD_ONLY = {"model_commit", "zero_reward", "versions"}
+# Fields a run card adds to the resolved config; no config file sets them.
+CARD_ONLY = {"model_commit", "zero_reward", "versions", "coin_reward", "experts_implementation"}
+# Parity runs, strictest first: float32 on the small model (did not fit the 8 GB card), the
+# unchanged file on the tiny random looped model, then half precision on the small model.
+PARITY_RUNS = ("p4_parity", "p4_parity_tiny", "p4_parity_fp16")
 
 
 def _jsonl(path: Path) -> list[dict]:
@@ -128,7 +132,7 @@ def build(runs: dict, weave: dict | None, phase4: Path) -> tuple[str, bool]:
                              "first batches differ or not run")
         + " (the item stream is covered by `tests/test_train_grpo.py`)")
 
-    parity = next((n for n in ("p4_parity", "p4_parity_fp16") if n in runs), None)
+    parity = next((n for n in PARITY_RUNS if n in runs), None)
     extra: list[str] = []
     if parity:
         diff = config_diff(runs[parity]["card"]["config"], phase4)
@@ -169,7 +173,8 @@ def build(runs: dict, weave: dict | None, phase4: Path) -> tuple[str, bool]:
                   f"| {_pct(r['heldout_final'])} | {100 * r['heldout_rise']:+.1f} "
                   f"| {_pct(r['heldout_last3_mean'])} | {kl} "
                   f"| {_pct(r['train_reward_first10'])} | {_pct(r['train_reward_last10'])} "
-                  f"| {_pct(r['no_signal_mean'])} | {r['peak_gpu_gb']} |")
+                  f"| {_pct(r['no_signal_mean'])} "
+                  f"| {'n/a' if r['peak_gpu_gb'] is None else r['peak_gpu_gb']} |")
     md += ["", "## Held-out reward by step", ""]
     for n in full:
         banks = sorted(k for k in runs[n]["heldout"][0] if k.startswith("reward/"))

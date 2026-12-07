@@ -189,11 +189,13 @@ The plan exists: Phase 5 (CoT length, in the eng plan) and Phase 6 (monitorabili
   and costs nothing. Starting it before the Modal spend would mean the monitorability metrics
   exist before the first adapter does.
 
-## Decisions for Griffin
+## Decisions
 
-| Decision | Recommendation |
+Griffin decided the last three on 2026-12-06. The first is still open.
+
+| Decision | Status |
 |---|---|
-| Start Phase 3 on Modal | `stack_check` is back and the stacks agree. Wait for `sampled_check` as well (free, due overnight on 2026-12-06): it says whether sampled groups carry mixed reward in Transformers as often as Phase 1b found, which the 30-step run depends on. Then go. |
-| Gate 2's open item, config parity | Close it with the tiny looped-model runs of the unchanged Phase 4 config, above. |
-| Pull Phase 6a forward | Yes. It is free and runs on the 64 GB machine. |
-| Equal weight per bank in the training mix | Yes, as drafted in `configs/phase4_draft.yaml`. |
+| Start Phase 3 on Modal | `stack_check` is back and the stacks agree. Wait for `sampled_check` as well (free, due overnight on 2026-12-06): it says whether sampled groups carry mixed reward in Transformers as often as Phase 1b found, which the 30-step run depends on. Open: nothing paid starts without Griffin's go. |
+| Gate 2's open item, config parity | Decided: close it on the tiny looped model. No earlier run was strict (each changed precision, targets or group size), so `p4_parity_tiny` ran `configs/phase4_draft.yaml` for 2 steps with only model id, revision and device changed. Gate 2 now reads PASS (`results/phase2.md`). The run shows the file runs as written, not that it learns: a random model earns no reward. |
+| Pull Phase 6a forward | Decided: yes. The harness is on branch `phase6a` (pull request 6) and a pilot is queued on the 64 GB machine. |
+| Equal weight per bank in the training mix | Decided: yes, as in `configs/phase4_draft.yaml`. |
