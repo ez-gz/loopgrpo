@@ -69,7 +69,7 @@ class LlamaCpp:
         """Token ids of the block markers. Each must be a single special token."""
         if self._ids is None:
             ids = {}
-            for name in ("thinking_tag", "end_message", "eos"):
+            for name in ("thinking_tag", "end_message", "eos", "text_tag", "model_tag"):
                 tag = getattr(self.meta, name)
                 toks = self._call("/tokenize", {"content": tag, "parse_special": True})["tokens"]
                 if len(toks) != 1:
@@ -78,11 +78,55 @@ class LlamaCpp:
             self._ids = ids
         return self._ids
 
-    def apply_template(self, messages: list[dict]) -> str:
+    def apply_template(self, messages: list[dict],
+                       reasoning_effort: str = REASONING_EFFORT) -> str:
         """The prompt as the server's chat path renders it (effort sent explicitly)."""
         return self._call("/apply-template", {
             "messages": messages,
-            "chat_template_kwargs": {"reasoning_effort": REASONING_EFFORT}})["prompt"]
+            "chat_template_kwargs": {"reasoning_effort": reasoning_effort}})["prompt"]
+
+    def tokenize(self, text: str, add_special: bool = False) -> list[int]:
+        """Token ids, block markers as single special tokens. `add_special` is for
+        a whole prompt: it adds what the server itself would put in front."""
+        return self._call("/tokenize", {"content": text, "add_special": add_special,
+                                        "parse_special": True})["tokens"]
+
+    def generate(self, prompt: list[int], *, temperature: float, max_tokens: int,
+                 seed: int) -> dict:
+        """A free completion of a token prompt, markers included: every generated
+        token id with the log-prob the model gave it (before sampling settings)."""
+        out = self._call("/completion", {
+            "prompt": prompt, "n_predict": max_tokens, "temperature": temperature,
+            "seed": seed, "samplers": ["temperature"], "cache_prompt": True,
+            "return_tokens": True, "n_probs": 1})
+        tokens = out.get("tokens") or []
+        probs = out.get("completion_probabilities") or []
+        if len(probs) != len(tokens) or any(p["id"] != t for p, t in zip(probs, tokens)):
+            raise ServerError("the server's token log-probs do not line up with its tokens")
+        t = out.get("timings") or {}
+        return {"tokens": tokens, "logprobs": [p["logprob"] for p in probs],
+                "finish": out.get("stop_type", ""), "prompt_n": t.get("prompt_n", 0),
+                "cache_n": t.get("cache_n", 0), "prompt_ms": t.get("prompt_ms", 0.0),
+                "predicted_ms": t.get("predicted_ms", 0.0)}
+
+    def score(self, prefix: list[int], target: list[int]) -> list[float]:
+        """Log-prob of each target token after `prefix` and the target tokens before it.
+
+        One request per token: a logit bias forces the token, and the server
+        reports the log-prob the unbiased model gave it. Checked on build b13023:
+        rescoring a sampled completion returns its own log-probs to 0.002 nats.
+        With the slot cache each request evaluates one new token."""
+        out = []
+        for j, tok in enumerate(target):
+            r = self._call("/completion", {
+                "prompt": prefix + target[:j], "n_predict": 1, "temperature": 0.0,
+                "samplers": ["temperature"], "logit_bias": [[tok, 1e6]], "n_probs": 1,
+                "cache_prompt": True, "return_tokens": True})
+            probs = r.get("completion_probabilities") or []
+            if r.get("tokens") != [tok] or len(probs) != 1 or probs[0]["id"] != tok:
+                raise ServerError(f"could not force token {tok}: got {r.get('tokens')}")
+            out.append(probs[0]["logprob"])
+        return out
 
     def detokenize(self, tokens: list[int]) -> str:
         return self._call("/detokenize", {"tokens": tokens})["content"] if tokens else ""

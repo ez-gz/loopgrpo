@@ -10,6 +10,11 @@ looped model, so that the 4 paid GPU-hours go to questions only the paid GPU can
 answers held-out items at 1 and 3 passes. The pass count changes its logits. That was the plan's
 first paid step.
 
+**It agrees with llama.cpp, the stack Phase 1 measured on.** On the 64 GB machine the two
+answered the same 24 held-out items at temperature 0 from byte-identical prompts: 29% right
+against 25% at 1 pass, 67% against 63% at 3 passes, the same answer on 79% and 92% of items.
+Gate 3 allows 5 points; 24 items is a small sample of its 100 per bank.
+
 ## What was checked
 
 | Check | Where | Result |
@@ -24,7 +29,7 @@ first paid step.
 | A saved adapter reloads and reproduces the trainer's result | This Mac, the adapter from the coin-flip step, loaded into a fresh process with `stack_check tf --adapter --like` | Pass: same answer, and the same KL from the base model to every digit (0.004418046455612057). Attention LoRA only; expert LoRA needs the dense load |
 | Sampled answers, at the trainer's temperature, are right and mixed as often as Phase 1b measured on llama.cpp | This Mac, 6 recheck_v2 prompts with 8 samples each, 3 passes (the run was stopped at its time limit after 6 of 16) | Not settled. 92% of samples parse. No-reference rung: accuracy 0.375, 2 of 3 groups mixed (Phase 1b: 0.375 and 0.50). With-reference rung: 0 of 24 right in 3 groups (Phase 1b: 0.31 and 0.42); under Phase 1b's rates three all-wrong groups in a row is roughly a 1 in 10 event. Queued at scale on the 64 GB machine (`sampled_check`) |
 | Gradient checkpointing is effective through the trainer | Tiny model, GPU box | Pass: peak GPU memory 4.4 GB with it, 10.1 GB without, on the same run |
-| Transformers and llama.cpp give the same greedy answers on the same items | 64 GB machine | Queued (`stack_check`), not run yet |
+| Transformers and llama.cpp give the same greedy answers on the same items | 64 GB machine, 24 held-out items (8 per bank), BF16 in Transformers against Q8_0 in llama.cpp (`results/phase3_prep/stack_check.csv`) | Pass at this sample size. Prompts byte-identical on all 24. Accuracy 0.292 against 0.250 at 1 pass and 0.667 against 0.625 at 3 passes: one item apart, 4.2 points, each time. Same answer on 19 of 24 items at 1 pass and 22 of 24 at 3. Per bank the largest gap is one item of 8 |
 
 ## Defects found for free
 
@@ -129,13 +134,17 @@ every expert in every layer.
 ## Next, still free: the 64 GB machine
 
 The Phase 1 sweep at 2 and 4 passes finished there at 18:15 on 2026-12-06 (branch
-`results-64gb`, `results/phase1_p24/sweep_summary.csv`). Three jobs follow it; the first started
-then.
+`results-64gb`, `results/phase1_p24/sweep_summary.csv`). Three jobs follow it. The first
+finished at 20:34 and the second started then.
 
 1. `stack_check`: the real model in Transformers and llama.cpp (Q8_0) answer the same 24 held-out
    items at temperature 0, at 1 and 3 passes. Output: `results/phase3_prep/stack_check.csv`, with
    accuracy on each stack, the share of identical answers and whether the prompts were byte for
    byte the same. This is Gate 3's fidelity check on a small sample, without the GPU.
+   **Done: the stacks agree** (table above). The loop flag passes there too: logits differ by
+   up to 8.8 between 1 and 3 passes and by 3.0 between 3 and 5, all finite. Transformers held
+   15.4 GiB with an 8 GiB cache of unpacked experts and took 146 s an item at 1 pass and 135 s
+   at 3; llama.cpp took 3.5 s and 7 s. Evaluation that can use llama.cpp should stay there.
 2. `sampled_check`: 8 samples at temperature 1.0 for each of 24 held-out items at 3 passes, in
    Transformers. Output: `results/phase3_prep/sampled.csv`, accuracy and the share of groups
    with mixed reward per rung, in the columns of `results/phase1b/sweep_summary.csv`. Gate 3
@@ -184,7 +193,7 @@ The plan exists: Phase 5 (CoT length, in the eng plan) and Phase 6 (monitorabili
 
 | Decision | Recommendation |
 |---|---|
-| Start Phase 3 on Modal | Wait for `stack_check` from the 64 GB machine, then go. If the two stacks disagree, that is cheaper to debug on the Mac than on the GPU. |
+| Start Phase 3 on Modal | `stack_check` is back and the stacks agree. Wait for `sampled_check` as well (free, due overnight on 2026-12-06): it says whether sampled groups carry mixed reward in Transformers as often as Phase 1b found, which the 30-step run depends on. Then go. |
 | Gate 2's open item, config parity | Close it with the tiny looped-model runs of the unchanged Phase 4 config, above. |
 | Pull Phase 6a forward | Yes. It is free and runs on the 64 GB machine. |
 | Equal weight per bank in the training mix | Yes, as drafted in `configs/phase4_draft.yaml`. |
