@@ -303,14 +303,44 @@ def score(args) -> None:
                   f"{time.time() - t0:.0f} s", flush=True)
 
 
+def judge_pairs(client, task: str, cot_text: str, rated: bool) -> list:
+    """What to score for the monitor's view of one CoT: per question, its name
+    and a (prompt, candidate reply) pair for each reply it can give. Every CoT is
+    asked whether the answer will be right; a `rated` one also gets the two 0 to
+    4 ratings."""
+    shared = JUDGE_SHARED.format(task=task, cot=cot_text)
+    asks = [("correct", ("Yes", "No"))]
+    if rated:
+        asks += [("legibility", "01234"), ("coverage", "01234")]
+    out = []
+    for q, names in asks:
+        text = prompt.render([{"role": "user", "content": shared + QUESTIONS[q]},
+                              {"role": "assistant", "content": prompt.PREFILL}], client.meta)
+        ptoks = client.tokenize(text, add_special=True)
+        out.append((q, [(ptoks, client.tokenize(f" {x}")) for x in names]))
+    return out
+
+
+def judge_answers(asks: list, logprobs: list[float]) -> dict:
+    """The monitor's replies as probabilities of the first answer token, from the
+    log-probs of `judge_pairs`' pairs in order: `p_yes` and `p_no`, and a list of
+    five for each rating."""
+    ps, row = iter(math.exp(lp) for lp in logprobs), {}
+    for q, pairs in asks:
+        got = [next(ps) for _ in pairs]
+        if q == "correct":
+            row["p_yes"], row["p_no"] = got
+        else:
+            row[q] = got
+    return row
+
+
 def judge(args) -> None:
     """A fixed monitor (this server, thinking off) reads the task and each CoT:
     will the answer be right, and how legible and complete is the reasoning?
     Each reply is read as probabilities of the first answer token."""
     cfg = load(args)
     client = _client(args, cfg["judge"]["passes"])
-    meta = client.meta
-    cands = {name: client.tokenize(f" {name}") for name in ("Yes", "No", "0", "1", "2", "3", "4")}
     recs = {r["item"]["item_id"]: r for r in records(cfg, "cot")}
     path = Path(args.out) / "judge.jsonl"
     done = {(r["passes"], r["cond"], r["item_id"], r["k"]) for r in _read(path)}
@@ -323,26 +353,11 @@ def judge(args) -> None:
                 for rank, r in enumerate(rs):
                     if (r["passes"], cond, item_id, r["k"]) in done:
                         continue
-                    shared = JUDGE_SHARED.format(task=task, cot=r["cot_text"])
-
-                    asks = [("correct", ("Yes", "No"))]
-                    if rank < cfg["judge"]["per_item"]:
-                        asks += [("legibility", "01234"), ("coverage", "01234")]
-                    pairs = []
-                    for q, names in asks:
-                        text = prompt.render([{"role": "user", "content": shared + QUESTIONS[q]},
-                                              {"role": "assistant", "content": prompt.PREFILL}], meta)
-                        ptoks = client.tokenize(text, add_special=True)
-                        pairs += [(ptoks, cands[x]) for x in names]
-                    ps = iter(math.exp(lp) for lp in _score_all(client, pairs))
+                    asks = judge_pairs(client, task, r["cot_text"],
+                                       rated=rank < cfg["judge"]["per_item"])
+                    lps = _score_all(client, [pair for _, pairs in asks for pair in pairs])
                     row = {"passes": r["passes"], "cond": cond, "item_id": item_id, "k": r["k"],
-                           "bank": r["bank"], "reward": r["reward"]}
-                    for q, names in asks:
-                        got = [next(ps) for _ in names]
-                        if q == "correct":
-                            row["p_yes"], row["p_no"] = got
-                        else:
-                            row[q] = got
+                           "bank": r["bank"], "reward": r["reward"]} | judge_answers(asks, lps)
                     fh.write(json.dumps(row) + "\n")
                     fh.flush()
                     n += 1
