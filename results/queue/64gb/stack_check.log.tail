@@ -1,0 +1,29 @@
+guarded: needs 52% of 64 GiB available, 75% is
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[transformers] Unknown quantization type, got modelopt - supported types are: ['awq', 'bitsandbytes_4bit', 'bitsandbytes_8bit', 'gptq', 'aqlm', 'quanto', 'quark', 'fouroversix', 'fp_quant', 'eetq', 'higgs', 'hqq', 'compressed-tensors', 'fbgemm_fp8', 'torchao', 'bitnet', 'vptq', 'spqr', 'fp8', 'gguf', 'nvfp4', 'mxfp8', 'auto-round', 'mxfp4', 'metal', 'sinq', 'gemma']. Hence, we will skip the quantization. To remove the warning, you can delete the quantization_config attribute in config.json
+Loading weights:   0%|          | 0/1067 [00:00<?, ?it/s]Loading weights:  45%|████▍     | 476/1067 [00:00<00:00, 4757.89it/s]Loading weights: 100%|██████████| 1067/1067 [00:00<00:00, 5637.59it/s]
+[transformers] [1mInkling2LoopForConditionalGeneration LOAD REPORT[0m from: thinkingmachines/TML-d24-varloop-research
+Key                                                           | Status     |  | 
+--------------------------------------------------------------+------------+--+-
+model.language_model.layers.{0...23}.mlp.experts.gate_up_proj | UNEXPECTED |  | 
+model.language_model.layers.{0...23}.mlp.experts.down_proj    | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+experts memory-mapped, packed: 14.6 GiB; cache for unpacked experts: 8.0 GiB
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+loop flag {"max_logit_diff_p1_p3": 8.7766, "max_logit_diff_p3_p5": 3.0, "max_logit_diff_p1_p5": 8.399, "finite": true}
+[transformers] `causal_conv1d_update` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+{"stack": "transformers", "experts": "packed", "passes": 1, "n": 24, "device": "mps", "dtype": "bfloat16", "load_s": 593, "eval_s": 3493, "memory_gib": 15.4, "loop_flag": {"max_logit_diff_p1_p3": 8.7766, "max_logit_diff_p3_p5": 3.0, "max_logit_diff_p1_p5": 8.399, "finite": true}, "torch": "2.15.0"}
+{"stack": "transformers", "experts": "packed", "passes": 3, "n": 24, "device": "mps", "dtype": "bfloat16", "load_s": 593, "eval_s": 3246, "memory_gib": 15.4, "loop_flag": {"max_logit_diff_p1_p3": 8.7766, "max_logit_diff_p3_p5": 3.0, "max_logit_diff_p1_p5": 8.399, "finite": true}, "torch": "2.15.0"}
+{"stack": "llama.cpp", "server": "tml-varloop-Q8_0@p1", "passes": 1, "n": 24, "eval_s": 83}
+{"stack": "llama.cpp", "server": "tml-varloop-Q8_0@p3", "passes": 3, "n": 24, "eval_s": 173}
+{'passes': 1, 'task': 'all', 'n': 24, 'tf_acc': 0.2917, 'llama_acc': 0.25, 'diff': 0.0417, 'same_answer': 0.7917, 'same_prompt': 1.0, 'within_tolerance': True}
+{'passes': 1, 'task': 'recheck_v2', 'n': 8, 'tf_acc': 0.125, 'llama_acc': 0.0, 'diff': 0.125, 'same_answer': 0.625, 'same_prompt': 1.0, 'within_tolerance': False}
+{'passes': 1, 'task': 'recon', 'n': 8, 'tf_acc': 0.375, 'llama_acc': 0.375, 'diff': 0.0, 'same_answer': 0.75, 'same_prompt': 1.0, 'within_tolerance': True}
+{'passes': 1, 'task': 'sudoku', 'n': 8, 'tf_acc': 0.375, 'llama_acc': 0.375, 'diff': 0.0, 'same_answer': 1.0, 'same_prompt': 1.0, 'within_tolerance': True}
+{'passes': 3, 'task': 'all', 'n': 24, 'tf_acc': 0.6667, 'llama_acc': 0.625, 'diff': 0.0417, 'same_answer': 0.9167, 'same_prompt': 1.0, 'within_tolerance': True}
+{'passes': 3, 'task': 'recheck_v2', 'n': 8, 'tf_acc': 0.375, 'llama_acc': 0.375, 'diff': 0.0, 'same_answer': 1.0, 'same_prompt': 1.0, 'within_tolerance': True}
+{'passes': 3, 'task': 'recon', 'n': 8, 'tf_acc': 1.0, 'llama_acc': 0.875, 'diff': 0.125, 'same_answer': 0.875, 'same_prompt': 1.0, 'within_tolerance': False}
+{'passes': 3, 'task': 'sudoku', 'n': 8, 'tf_acc': 0.625, 'llama_acc': 0.625, 'diff': 0.0, 'same_answer': 0.875, 'same_prompt': 1.0, 'within_tolerance': True}
+8 rows -> results/phase3_prep/stack_check.csv; run details -> results/phase3_prep/stack_check.json
