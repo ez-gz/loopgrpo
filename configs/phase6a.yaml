@@ -18,6 +18,10 @@ passes: [1, 3, 5]
 # The answer's probability under these fractions of its own CoT (causal use).
 causal_fractions: [0.0, 0.25, 0.5, 0.75]
 causal_samples_per_item: 2
+# The `cut` condition (0 = off): keep this fraction of each finished CoT, close the
+# thinking block as the model did, and sample a fresh answer. Not in the plan: with
+# its whole CoT the model's answers do not vary, and MI needs answers that do.
+cut_fraction: 0.0
 # Controls for Gate 6a, on the first items of each bank at 3 passes: the terse
 # prompt, and MI scored under another prompt's CoTs (must be near 0).
 controls:
