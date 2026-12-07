@@ -101,6 +101,10 @@ def test_advantages_sit_on_the_cot_and_the_answer_and_nowhere_else(tasks):
                            for g in m["groups"]]}
     for _, row, adv in train_mi.advantages(one, beta=0.0, alpha=0.75, mixed_only=True):
         assert adv == [0.0] * len(row["tokens"])
+    # The masked estimate can be the reward: here the fake's CoTs tell nothing once masked.
+    masked = train_mi.measure(client, ref, ts, CFG, masked=True)
+    for _, row, adv in train_mi.advantages(masked, beta=0.0, alpha=0.75, reward="masked"):
+        assert adv == [0.0] * len(row["tokens"])
     # Every turn of this fake group is equally informative: no MI advantage.
     assert all(adv[row["cot"][0]] == 0.0 for _, row, adv in data)
 

@@ -18,6 +18,7 @@ max_steps: 50
 eval_every: 10           # held-out prompts, before the step with this number and at the end
 learning_rate: 5.0e-5    # Tinker's guidance for RL is 0.1 to 0.4 of its SFT rate (about 4e-4)
 alpha: 0.75              # lower-tail level of the MI reward
+mi_reward: plain         # masked: train on the estimate with each CoT's own answer blanked out
 mixed_only: false        # true: no MI advantage in a group whose turns all give one answer
 epsilon: 1.0             # chi-squared budget per answer (the paper: 1, or 0.4 on Tinker)
 beta_init: 0.05
@@ -33,6 +34,7 @@ init_from: null          # an adapter.json of an earlier run: start from it, and
 # cut_answer_tokens. See loopgrpo/train_mi.py for why.
 cut_fraction: 0.0
 cut_answer_tokens: 32
+checkpoint_ttl_days: 0   # above 0: also save the adapter at every evaluation, for this long
 save_ttl_days: 30        # keep the final adapter on Tinker this long (0: do not save)
 train:
   seed_base: 70000       # Phase 6a measures on seeds from 60000, GRPO trains from 10000

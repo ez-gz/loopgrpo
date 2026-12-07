@@ -208,15 +208,17 @@ def stats(m: dict) -> dict:
     return out
 
 
-def advantages(m: dict, beta: float, alpha: float,
-               mixed_only: bool = False) -> list[tuple[dict, dict, list[float]]]:
+def advantages(m: dict, beta: float, alpha: float, mixed_only: bool = False,
+               reward: str = "mi") -> list[tuple[dict, dict, list[float]]]:
     """(task, row, per-token advantages) for every usable turn of a group that
     has at least two. With `mixed_only`, a group whose turns all give the same
     answer gets no MI advantage: its true MI is 0, so the estimate is noise, and
     standardising noise trains on it (a 50-step run on such groups doubled the
-    CoT length)."""
+    CoT length). `reward` picks the estimate: "mi", or "masked" for the one whose
+    CoTs have their own answer blanked out, which a CoT cannot raise by stating
+    the answer."""
     out = []
-    for g, mi, rs in zip(m["groups"], m["mi"], m["ratios"]):
+    for g, mi, rs in zip(m["groups"], m[reward], m["ratios"]):
         if mi is None:
             continue
         spans = []
@@ -311,7 +313,16 @@ def train(args) -> None:
     ctrl = mo.NuPI(beta=cfg["beta_init"])
     per_step, t_run = cfg["prompts_per_step"], time.time()
 
+    def save(name: str, days: float) -> dict:
+        ttl = int(86400 * days)
+        return {"sampler": tc.save_weights_for_sampler(name=name, ttl_seconds=ttl).result().path,
+                "state": tc.save_state(name=name, ttl_seconds=ttl).result().path}
+
     def evaluate(step: int, cur) -> None:
+        if cfg["checkpoint_ttl_days"]:
+            with (out / "checkpoints.jsonl").open("a") as fh:
+                fh.write(json.dumps({"step": step, **save(f"{cfg['name']}-s{step}",
+                                                          cfg["checkpoint_ttl_days"])}) + "\n")
         m = measure(cur, ref, held, cfg, masked=True)
         row = {"step": step, **stats(m)}
         for name, key, masked in (("mi", "mi", False), ("masked_mi", "mi", True),
@@ -343,10 +354,11 @@ def train(args) -> None:
             evaluate(step, cur)
         batch = [train_tasks[(step * per_step + j) % len(train_tasks)] for j in range(per_step)]
         mi = cfg["objective"] == "mi"
-        m = measure(cur, ref, batch, cfg, masked=False, score=mi)
+        reward = "masked" if cfg["mi_reward"] == "masked" else "mi"
+        m = measure(cur, ref, batch, cfg, masked=reward == "masked", score=mi)
         row = {"step": step, **stats(m)}
         row["beta"] = ctrl.update(row["chi2"] - cfg["epsilon"]) if mi else 0.0
-        data = (advantages(m, row["beta"], cfg["alpha"], cfg["mixed_only"]) if mi
+        data = (advantages(m, row["beta"], cfg["alpha"], cfg["mixed_only"], reward) if mi
                 else flat_advantages(m, cfg))
         t0 = time.time()
         if data:
@@ -367,9 +379,7 @@ def train(args) -> None:
               flush=True)
     evaluate(cfg["max_steps"], cur)
     if cfg.get("save_ttl_days"):
-        ttl = int(86400 * cfg["save_ttl_days"])
-        saved = {"sampler": tc.save_weights_for_sampler(name=cfg["name"], ttl_seconds=ttl).result().path,
-                 "state": tc.save_state(name=cfg["name"], ttl_seconds=ttl).result().path}
+        saved = save(cfg["name"], cfg["save_ttl_days"])
         (out / "adapter.json").write_text(json.dumps(saved) + "\n")
         print(f"adapter saved for {cfg['save_ttl_days']} days: {saved['sampler']}", flush=True)
     print(f"done in {time.time() - t_run:.0f} s", flush=True)
