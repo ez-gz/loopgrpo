@@ -1,0 +1,34 @@
+guarded: needs 66% of 64 GiB available, 92% is
+[transformers] Unknown quantization type, got modelopt - supported types are: ['awq', 'bitsandbytes_4bit', 'bitsandbytes_8bit', 'gptq', 'aqlm', 'quanto', 'quark', 'fouroversix', 'fp_quant', 'eetq', 'higgs', 'hqq', 'compressed-tensors', 'fbgemm_fp8', 'torchao', 'bitnet', 'vptq', 'spqr', 'fp8', 'gguf', 'nvfp4', 'mxfp8', 'auto-round', 'mxfp4', 'metal', 'sinq', 'gemma']. Hence, we will skip the quantization. To remove the warning, you can delete the quantization_config attribute in config.json
+Loading weights:   0%|          | 0/1067 [00:00<?, ?it/s]Loading weights:  45%|████▍     | 478/1067 [00:00<00:00, 4767.90it/s]Loading weights: 100%|██████████| 1067/1067 [00:00<00:00, 6063.50it/s]
+[transformers] [1mInkling2LoopForConditionalGeneration LOAD REPORT[0m from: thinkingmachines/TML-d24-varloop-research
+Key                                                           | Status     |  | 
+--------------------------------------------------------------+------------+--+-
+model.language_model.layers.{0...23}.mlp.experts.gate_up_proj | UNEXPECTED |  | 
+model.language_model.layers.{0...23}.mlp.experts.down_proj    | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+experts memory-mapped, packed: 14.6 GiB; cache for unpacked experts: 8.0 GiB
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+1/20 recheck_v2 182+176 tokens: mean gap 0.01651, max 0.22612, answer 0.0, 47 s
+2/20 recheck_v2 184+208 tokens: mean gap 0.01378, max 0.24284, answer 0.0, 76 s
+3/20 recheck_v2 201+271 tokens: mean gap 0.01684, max 0.45614, answer 0.0, 110 s
+4/20 recheck_v2 192+302 tokens: mean gap 0.01727, max 0.28221, answer 0.0, 142 s
+5/20 recheck_v2 209+288 tokens: mean gap 0.0169, max 0.35666, answer 0.0, 174 s
+6/20 sudoku 142+792 tokens: mean gap 0.01565, max 0.3968, answer 0.0, 212 s
+7/20 sudoku 134+880 tokens: mean gap 0.01346, max 0.54197, answer 0.0, 249 s
+8/20 recheck_v2 209+199 tokens: mean gap 0.01894, max 0.30608, answer 0.0, 280 s
+9/20 recheck_v2 201+210 tokens: mean gap 0.01193, max 0.22527, answer 0.0, 310 s
+10/20 recheck_v2 184+258 tokens: mean gap 0.0279, max 1.78011, answer 0.0, 341 s
+11/20 recheck_v2 182+278 tokens: mean gap 0.02414, max 0.37547, answer 0.0, 371 s
+12/20 recheck_v2 192+272 tokens: mean gap 0.01727, max 0.55397, answer 0.0, 402 s
+13/20 sudoku 142+925 tokens: mean gap 0.01485, max 0.56786, answer 0.0, 439 s
+14/20 sudoku 134+1009 tokens: mean gap 0.0218, max 0.64111, answer 0.0, 476 s
+15/20 recheck_v2 209+167 tokens: mean gap 0.02008, max 0.30233, answer 0.0, 508 s
+16/20 recheck_v2 201+188 tokens: mean gap 0.01328, max 0.21702, answer 0.0, 540 s
+17/20 recheck_v2 182+220 tokens: mean gap 0.01958, max 0.57026, answer 0.0, 571 s
+18/20 recheck_v2 192+229 tokens: mean gap 0.01208, max 0.25453, answer 0.0, 602 s
+19/20 recheck_v2 184+299 tokens: mean gap 0.02642, max 2.41165, answer 0.0, 632 s
+20/20 sudoku 142+405 tokens: mean gap 0.02572, max 0.94421, answer 0.0, 665 s
+{"rows": 20, "tokens": 7576, "answer_tokens": 92, "mean_abs_gap": 0.01802, "max_abs_gap": 2.41165, "share_within_tolerance": 0.94931, "answer_mean_abs_gap": 0.0, "answer_sum_mean_abs_gap": 0.0, "tolerance": 0.1, "match": true, "passes": 3, "skipped_tokenizer_mismatch": 0, "items": 4, "model": "thinkingmachines/TML-d24-varloop-research", "experts": "packed"}
