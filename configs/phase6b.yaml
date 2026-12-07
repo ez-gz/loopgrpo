@@ -21,6 +21,12 @@ alpha: 0.75              # lower-tail level of the MI reward
 epsilon: 1.0             # chi-squared budget per answer (the paper: 1, or 0.4 on Tinker)
 beta_init: 0.05
 ratio_clip: 1.0          # nats a token on the log-ratio to the starting policy (my choice)
+# mi: the objective above. compress: correctness minus length_weight x how far a CoT runs
+# past its group's median, when the whole group is right (the degraded model of step 6c).
+# length: CoT length alone (the control of step 6d).
+objective: mi
+length_weight: 1.0
+init_from: null          # an adapter.json of an earlier run: start from it, and hold to it
 # Train on cut turns (0 = off, the plan's whole-CoT objective): keep this fraction of each
 # sampled CoT, close the thinking block and sample a fresh answer of up to
 # cut_answer_tokens. See loopgrpo/train_mi.py for why.

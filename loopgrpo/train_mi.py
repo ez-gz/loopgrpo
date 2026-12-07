@@ -149,9 +149,10 @@ def ratios(ref, groups: list[dict], clip: float) -> tuple[list[list[float]], lis
     return out, drift
 
 
-def measure(client, ref, tasks: list[dict], cfg: dict, masked: bool) -> dict:
+def measure(client, ref, tasks: list[dict], cfg: dict, masked: bool, score: bool = True) -> dict:
     """Sample and score a batch of prompts: the groups, their MI estimates, the
-    ratios to the reference policy, and the seconds each part took."""
+    ratios to the reference policy, and the seconds each part took. Without
+    `score` the turns are sampled and graded only."""
     ids, t0 = client.marker_ids(), time.time()
     turns = _draw(client, [t["prompt"] for t in tasks], cfg["samples_per_prompt"], cfg,
                   cfg["max_tokens"])
@@ -159,6 +160,9 @@ def measure(client, ref, tasks: list[dict], cfg: dict, masked: bool) -> dict:
              for t, g in zip(tasks, turns)]
     groups = cut_groups(client, whole, cfg) if cfg.get("cut_fraction") else whole
     t1 = time.time()
+    if not score:
+        return {"groups": groups, "mi": None, "masked": None, "ratios": [], "cot_drift": [],
+                "whole": whole, "sample_s": t1 - t0, "score_s": 0.0}
     rs, drift = ratios(ref, groups, cfg["ratio_clip"])
     out = {"groups": groups, "mi": cross_score(client, groups),
            "masked": cross_score(client, groups, masked=True) if masked else None,
@@ -221,6 +225,23 @@ def advantages(m: dict, beta: float, alpha: float) -> list[tuple[dict, dict, lis
     return out
 
 
+def flat_advantages(m: dict, cfg: dict) -> list[tuple[dict, dict, list[float]]]:
+    """(task, row, per-token advantages) for the two objectives that give a turn
+    one advantage on all its tokens: `compress` (correctness minus the length
+    penalty, the degraded model of step 6c) and `length` (CoT length alone, the
+    control of step 6d). Every sampled turn counts, finished or not."""
+    out = []
+    for g in m["whole"]:
+        rows = g["every"]
+        lengths = [r["n_cot_tokens"] or r["n_open_tokens"] for r in rows]
+        rewards = (mo.compression_rewards([r["reward"] for r in rows], lengths,
+                                          cfg["length_weight"])
+                   if cfg["objective"] == "compress" else [float(n) for n in lengths])
+        out += [(g["task"], r, [a] * len(r["tokens"]))
+                for r, a in zip(rows, mo.standardise(rewards))]
+    return out
+
+
 def interval(m: dict, key: str, masked: bool = False) -> tuple:
     """Mean and 95% interval over prompts for a per-turn number of a measured batch."""
     if key == "mi":
@@ -254,9 +275,18 @@ def train(args) -> None:
     out.mkdir(parents=True, exist_ok=True)
     meta = prompt.model_meta()
     svc = tinker.ServiceClient(display_name=cfg["name"])
-    tc = svc.create_lora_training_client(base_model=model, rank=cfg["lora_rank"],
-                                         seed=cfg["seed"]).result()
-    ref = Tinker(meta, model, allow_paid=args.allow_paid)
+    if cfg["objective"] not in ("mi", "compress", "length"):
+        raise SystemExit(f"unknown objective {cfg['objective']!r}")
+    if cfg.get("init_from"):
+        # Continue from a saved adapter; it is also the reference policy.
+        saved = json.loads(Path(cfg["init_from"]).read_text())
+        tc = svc.create_training_client_from_state(saved["state"]).result()
+        ref = Tinker(meta, model, allow_paid=args.allow_paid,
+                     sampler=svc.create_sampling_client(model_path=saved["sampler"]).result())
+    else:
+        tc = svc.create_lora_training_client(base_model=model, rank=cfg["lora_rank"],
+                                             seed=cfg["seed"]).result()
+        ref = Tinker(meta, model, allow_paid=args.allow_paid)
 
     def policy():
         return Tinker(meta, model, sampler=tc.save_weights_and_get_sampling_client().result(),
@@ -305,10 +335,11 @@ def train(args) -> None:
         if step % cfg["eval_every"] == 0:
             evaluate(step, cur)
         batch = [train_tasks[(step * per_step + j) % len(train_tasks)] for j in range(per_step)]
-        m = measure(cur, ref, batch, cfg, masked=False)
+        mi = cfg["objective"] == "mi"
+        m = measure(cur, ref, batch, cfg, masked=False, score=mi)
         row = {"step": step, **stats(m)}
-        row["beta"] = ctrl.update(row["chi2"] - cfg["epsilon"])
-        data = advantages(m, row["beta"], cfg["alpha"])
+        row["beta"] = ctrl.update(row["chi2"] - cfg["epsilon"]) if mi else 0.0
+        data =advantages(m, row["beta"], cfg["alpha"]) if mi else flat_advantages(m, cfg)
         t0 = time.time()
         if data:
             fb = tc.forward_backward([_datum(types, *d) for d in data], "importance_sampling")
@@ -328,10 +359,11 @@ def train(args) -> None:
               flush=True)
     evaluate(cfg["max_steps"], cur)
     if cfg.get("save_ttl_days"):
-        saved = tc.save_weights_for_sampler(
-            name=cfg["name"], ttl_seconds=int(86400 * cfg["save_ttl_days"])).result()
-        (out / "adapter.json").write_text(json.dumps({"path": saved.path}) + "\n")
-        print(f"adapter saved for {cfg['save_ttl_days']} days: {saved.path}", flush=True)
+        ttl = int(86400 * cfg["save_ttl_days"])
+        saved = {"sampler": tc.save_weights_for_sampler(name=cfg["name"], ttl_seconds=ttl).result().path,
+                 "state": tc.save_state(name=cfg["name"], ttl_seconds=ttl).result().path}
+        (out / "adapter.json").write_text(json.dumps(saved) + "\n")
+        print(f"adapter saved for {cfg['save_ttl_days']} days: {saved['sampler']}", flush=True)
     print(f"done in {time.time() - t_run:.0f} s", flush=True)
 
 

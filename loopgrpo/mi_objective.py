@@ -37,12 +37,30 @@ def tail_advantages(rewards: list[float], alpha: float = ALPHA) -> list[float]:
     if not rewards:
         return []
     cap = cot.quantile(rewards, alpha)
-    capped = [min(r, cap) for r in rewards]
-    mu = sum(capped) / len(capped)
-    sd = math.sqrt(sum((c - mu) ** 2 for c in capped) / len(capped))
+    return standardise([min(r, cap) for r in rewards])
+
+
+def standardise(xs: list[float]) -> list[float]:
+    """Zero mean and unit spread over the group; all zero when nothing varies."""
+    if not xs:
+        return []
+    mu = sum(xs) / len(xs)
+    sd = math.sqrt(sum((x - mu) ** 2 for x in xs) / len(xs))
     if sd < 1e-12:
-        return [0.0] * len(rewards)
-    return [(c - mu) / sd for c in capped]
+        return [0.0] * len(xs)
+    return [(x - mu) / sd for x in xs]
+
+
+def compression_rewards(correct: list[float], lengths: list[int],
+                        weight: float = 1.0) -> list[float]:
+    """The length penalty that makes the compression model of step 6c: a turn's
+    correctness, minus `weight` times how far its CoT runs past the group's
+    median length (as a share of the median), applied only when every turn of
+    the group is correct."""
+    if not correct or not all(c >= 1.0 for c in correct):
+        return list(correct)
+    median = max(cot.quantile([float(n) for n in lengths], 0.5), 1.0)
+    return [c - weight * max(0.0, n / median - 1.0) for c, n in zip(correct, lengths)]
 
 
 def sequence_ratio(lp_now: list[float], lp_ref: list[float], clip: float = RATIO_CLIP) -> float:

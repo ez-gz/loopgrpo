@@ -204,3 +204,26 @@ def test_training_on_cut_turns_rewards_the_cots_that_say_the_result_early(tasks)
     assert cot_adv[0] < 0 < cot_adv[1] and cot_adv[2] < 0 < cot_adv[3]
     for _, row, adv in data:
         assert all(x == 0.0 for x in adv[row["cot"][1]:])  # beta 0: nothing on the answer
+
+
+def test_the_compress_and_length_objectives_give_a_turn_one_advantage(tasks):
+    client, ts = tasks
+    cfg = CFG | {"objective": "compress", "length_weight": 1.0}
+    m = train_mi.measure(client, client, ts, cfg, masked=False, score=False)
+    assert m["mi"] is None and m["ratios"] == [] and math.isnan(train_mi.stats(m)["chi2"])
+    # Half the fake's answers are wrong, so correctness alone decides: no length penalty.
+    data = train_mi.flat_advantages(m, cfg)
+    assert len(data) == 8
+    for _, row, adv in data:
+        assert len(adv) == len(row["tokens"]) and len(set(adv)) == 1
+        assert (adv[0] > 0) == (row["reward"] >= 1.0)
+    # Every turn right: the turn with the longest CoT is pushed down, and only it.
+    for g in m["whole"]:
+        for k, r in enumerate(g["every"]):
+            r["reward"], r["n_cot_tokens"] = 1.0, 10 + 30 * (k == 3)
+    flat = [a[0] for _, _, a in train_mi.flat_advantages(m, cfg)]
+    for adv in (flat[:4], flat[4:]):
+        assert adv[3] < 0 < adv[0] == adv[1] == adv[2]
+    # The length control rewards the long CoT.
+    adv = [a[0] for _, _, a in train_mi.flat_advantages(m, cfg | {"objective": "length"})[:4]]
+    assert adv[3] > 0 > adv[0]

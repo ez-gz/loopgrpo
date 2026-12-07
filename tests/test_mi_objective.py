@@ -119,3 +119,13 @@ def test_group_advantages_put_it_together():
     # An answer the trained policy now prefers over the reference is pushed back.
     out = M.group_advantages([0.1] * 4, [3.0, 1.0, 1.0, 1.0], spans, beta=1.0)
     assert out[0][4] < 0 < out[1][4] and all(row[1] == 0.0 for row in out)
+
+
+def test_compression_penalises_only_the_long_cots_of_an_all_correct_group():
+    assert M.compression_rewards([1.0] * 4, [100, 200, 300, 400]) == pytest.approx([1.0, 1.0, 0.8, 0.4])
+    assert M.compression_rewards([1.0] * 4, [100, 200, 300, 400], weight=0.5)[3] == pytest.approx(0.7)
+    # One wrong turn: correctness alone, however long the CoTs are.
+    assert M.compression_rewards([1.0, 0.0, 1.0, 1.0], [100, 200, 300, 400]) == [1.0, 0.0, 1.0, 1.0]
+    assert M.compression_rewards([], []) == []
+    assert M.standardise([2.0, 2.0]) == [0.0, 0.0]
+    assert M.standardise([1.0, 3.0]) == pytest.approx([-1.0, 1.0])
