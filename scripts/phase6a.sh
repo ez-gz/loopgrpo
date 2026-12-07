@@ -13,7 +13,7 @@
 # Raw rows stay in runs/phase6/<name> (gitignored).
 # Env: CONFIG (configs/phase6a.yaml), QUANT (Q8_0), PASSES (default "1 5 3"),
 # JUDGE_PASSES (3: must equal judge.passes in the config), PORT, LIMIT (items per
-# bank, for a smoke run), SET (extra `--set key=value` flags, a word list),
+# bank, for a smoke run), BANKS (only these banks, comma separated), SET (extra `--set key=value` flags, a word list),
 # EXAMPLES (characters of example CoT printed with the summary, default 0),
 # STAGES (default "rollouts score judge"; "rollouts" alone is a probe of what
 # the model writes: no cross-scoring and no judge server).
@@ -33,6 +33,7 @@ mkdir -p "$RUN/logs" "$OUT"
 # shellcheck disable=SC2206  # SET is a word list
 common=(--config "$CONFIG" --server "$URL" --out "$RUN" ${SET:-})
 if [ -n "${LIMIT:-}" ]; then common+=(--limit "$LIMIT"); fi
+if [ -n "${BANKS:-}" ]; then common+=(--banks "$BANKS"); fi
 SERVER_PID=""
 
 serve() { # serve <passes>: start the server and wait until it answers

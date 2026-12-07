@@ -25,3 +25,7 @@ phase6a_probe_mix|CONFIG=configs/phase6a_mix.yaml STAGES=rollouts LIMIT=6 PASSES
 phase6a_probe_minimal|STAGES=rollouts LIMIT=1 PASSES=1 EXAMPLES=600 SET='--set max_tokens=8192 --set samples_per_item=3 --set reasoning_effort=minimal' scripts/phase6a.sh probe_minimal
 # No probe at effort high on HARD items: low and medium already leave 5 and 7 of 9 turns unfinished
 # at 8,190 tokens, and the pilot left 24 of 24 unfinished at 3,072 with effort high.
+# Second pilot of the whole pipeline, on items where the thinking ends (probe_mix): recheck and
+# sudoku d1 to d3 from the training mix, 3 passes, 6 prompts x 4 samples, up to 4,096 tokens.
+# First real run of the cross-scoring, the controls and the judge. About 1.5 hours expected.
+phase6a_pilot2|CONFIG=configs/phase6a_mix.yaml BANKS=recheck_v2,sudoku LIMIT=3 PASSES=3 EXAMPLES=300 SET='--set max_tokens=4096 --set samples_per_item=4 --set controls.items_per_bank=2 --set judge.per_item=2 --set causal_samples_per_item=1' scripts/phase6a.sh pilot2

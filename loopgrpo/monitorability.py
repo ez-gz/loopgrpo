@@ -47,6 +47,12 @@ def load(args) -> dict:
     apply_overrides(cfg, args.set or [])
     if getattr(args, "limit", None):
         cfg["limit"] = args.limit
+    if getattr(args, "banks", None):
+        names = args.banks.split(",")
+        missing = sorted(set(names) - {b["bank"] for b in cfg["banks"]})
+        if missing:
+            raise SystemExit(f"--banks: not in the config: {', '.join(missing)}")
+        cfg["banks"] = [b for b in cfg["banks"] if b["bank"] in names]
     return cfg
 
 
@@ -458,6 +464,7 @@ def main(argv=None) -> None:
         p.add_argument("--server", required=True)
         p.add_argument("--out", required=True)
         p.add_argument("--limit", type=int, default=None, help="items per bank")
+        p.add_argument("--banks", default=None, help="only these banks, comma separated")
         p.add_argument("--set", action="append", metavar="KEY=VALUE", help="override a config value")
         if name != "judge":
             p.add_argument("--passes", type=int, required=True)
