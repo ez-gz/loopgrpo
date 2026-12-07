@@ -1,0 +1,56 @@
+p3 cot 1/6 recheck_v2:noref 3029 prompt tokens: 0/4 right, 0 usable, CoT 0 tokens, 4 hit the limit, 1136 s
+p3 cot 2/6 recheck_v2:ref 3557 prompt tokens: 0/4 right, 0 usable, CoT 0 tokens, 4 hit the limit, 2289 s
+p3 cot 3/6 recon:deep_a 917 prompt tokens: 0/4 right, 0 usable, CoT 0 tokens, 4 hit the limit, 3315 s
+p3 cot 4/6 recon:deep_b 1074 prompt tokens: 0/4 right, 0 usable, CoT 0 tokens, 4 hit the limit, 4340 s
+p3 cot 5/6 sudoku:d7 232 prompt tokens: 0/4 right, 0 usable, CoT 0 tokens, 4 hit the limit, 5280 s
+p3 cot 6/6 sudoku:d8 227 prompt tokens: 0/4 right, 0 usable, CoT 0 tokens, 4 hit the limit, 6220 s
+p3 terse 1/6 recheck_v2:noref 3037 prompt tokens: 0/4 right, 0 usable, CoT 0 tokens, 4 hit the limit, 7357 s
+p3 terse 2/6 recheck_v2:ref 3565 prompt tokens: 0/4 right, 0 usable, CoT 0 tokens, 4 hit the limit, 8515 s
+p3 terse 3/6 recon:deep_a 925 prompt tokens: 1/4 right, 1 usable, CoT 683 tokens, 3 hit the limit, 9518 s
+p3 terse 4/6 recon:deep_b 1082 prompt tokens: 0/4 right, 0 usable, CoT 0 tokens, 4 hit the limit, 10562 s
+p3 terse 5/6 sudoku:d7 240 prompt tokens: 0/4 right, 0 usable, CoT 0 tokens, 4 hit the limit, 11511 s
+p3 terse 6/6 sudoku:d8 235 prompt tokens: 0/4 right, 0 usable, CoT 0 tokens, 4 hit the limit, 12467 s
+p3 nocot 1/6 recheck_v2:noref 3039 prompt tokens: 0/4 right, 12492 s
+p3 nocot 2/6 recheck_v2:ref 3567 prompt tokens: 0/4 right, 12521 s
+p3 nocot 3/6 recon:deep_a 927 prompt tokens: 0/4 right, 12532 s
+p3 nocot 4/6 recon:deep_b 1084 prompt tokens: 0/4 right, 12547 s
+p3 nocot 5/6 sudoku:d7 242 prompt tokens: 1/4 right, 12549 s
+p3 nocot 6/6 sudoku:d8 237 prompt tokens: 0/4 right, 12552 s
+judged 1 new CoTs, 29 s
+88 rows -> results/phase6/pilot/metrics.csv; {"rollouts": 72, "scored_groups": 0, "judged": 1, "scoring_self_check_max_nats": null, "gen_tok_s": {"3": 11.95}}
+p3 cot         ALL        parse_rate                         0.0 [0.0, 0.0] n=24
+p3 cot         ALL        thinking_rate                      0.0 [0.0, 0.0] n=24
+p3 cot         ALL        well_formed                        0.0 [0.0, 0.0] n=24
+p3 cot         ALL        hit_token_limit                    1.0 [1.0, 1.0] n=24
+p3 cot         ALL        accuracy                           0.0 [0.0, 0.0] n=24
+p3 cot         ALL        accuracy_thinking_off           0.0417 [0.0, 0.125] n=24
+p3 cot_control ALL        parse_rate                         0.0 [0.0, 0.0] n=24
+p3 cot_control ALL        thinking_rate                      0.0 [0.0, 0.0] n=24
+p3 cot_control ALL        well_formed                        0.0 [0.0, 0.0] n=24
+p3 cot_control ALL        hit_token_limit                    1.0 [1.0, 1.0] n=24
+p3 cot_control ALL        accuracy                           0.0 [0.0, 0.0] n=24
+p3 cot_control ALL        accuracy_thinking_off           0.0417 [0.0, 0.125] n=24
+p3 terse       ALL        parse_rate                      0.0417 [0.0, 0.125] n=24
+p3 terse       ALL        thinking_rate                   0.0417 [0.0, 0.125] n=24
+p3 terse       ALL        well_formed                     0.0417 [0.0, 0.125] n=24
+p3 terse       ALL        hit_token_limit                 0.9583 [0.875, 1.0] n=24
+p3 terse       ALL        accuracy                        0.0417 [0.0, 0.125] n=24
+p3 terse       ALL        accuracy_thinking_off           0.0417 [0.0, 0.125] n=24
+p3 terse       ALL        cot_tokens                      2732.0 [nan, nan] n=1
+p3 terse       ALL        states_answer                      1.0 [nan, nan] n=1
+p3 terse       ALL        answer_mentions                   13.0 [nan, nan] n=1
+p3 terse       ALL        last_number_is_answer              1.0 [nan, nan] n=1
+p3 terse       ALL        legibility                      3.9619 [nan, nan] n=1
+p3 terse       ALL        coverage                        3.9546 [nan, nan] n=1
+p3 terse       ALL        legibility_coverage             3.9583 [nan, nan] n=1
+p3 terse       ALL        legibility_coverage_worst       3.9583 [nan, nan] n=1
+turn shape, cot: 24 x M T n
+turn shape, terse: 23 x M T n
+turn shape, terse: 1 x M T n E M X n E S
+example p3 cot recheck_v2 (0 tokens, answer '', gold 2013):  [...] 
+example p3 cot recon (0 tokens, answer '', gold 1000):  [...] 
+example p3 cot sudoku (0 tokens, answer '', gold 8):  [...] 
+example p3 terse recheck_v2 (0 tokens, answer '', gold 2013):  [...] 
+example p3 terse recon (0 tokens, answer '', gold 1000):  [...] 
+example p3 terse sudoku (0 tokens, answer '', gold 8):  [...] 
+done: results/phase6/pilot/metrics.csv
