@@ -180,10 +180,11 @@ class Reward:
     __name__ = "correct"
 
     def __init__(self, tok, markers: Markers, passes: int | None,
-                 override: float | str | None = None, run: str = ""):
+                 override: float | str | None = None, run: str = "",
+                 dump: Path | None = None):
         # A dense model makes one pass.
         self.tok, self.m, self.passes, self.override = tok, markers, passes or 1, override
-        self.run = run
+        self.run, self.dump = run, dump
         self.history: list[dict] = []
         self.first_batch: str | None = None  # fingerprint of the first group sampled
 
@@ -206,6 +207,13 @@ class Reward:
             elif self.override is not None:
                 r["reward"] = self.override
             rows.append(r)
+        if self.dump is not None:
+            # Raw rows, under runs/ and never committed: without them a step
+            # with no reward cannot be told from a scoring fault afterwards.
+            with self.dump.open("a") as f:
+                for i, r in enumerate(rows):
+                    gold = json.loads(item[i]).get("answer")
+                    f.write(json.dumps({"call": len(self.history), "gold": gold, **r}) + "\n")
         s = metrics.summarize(rows)
         s["no_signal"] = 1.0 - s["reward_mixed"]
         self.history.append(s)
@@ -474,7 +482,9 @@ def train(args) -> None:
         os.environ.setdefault("WANDB_PROJECT", cfg["tracking"]["wandb_project"])
         tracing.init(cfg["tracking"]["weave_project"])
 
-    reward = Reward(tok, m, passes, override=override, run=name)
+    samples_path = out / "train_samples.jsonl"
+    samples_path.write_text("")
+    reward = Reward(tok, m, passes, override=override, run=name, dump=samples_path)
     ev = cfg["eval"]
     evals_path = out / "heldout.jsonl"
     evals_path.write_text("")

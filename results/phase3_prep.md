@@ -19,6 +19,8 @@ first paid step.
 | Real experts unpack to the library's values | Real checkpoint, layers 0, 19, 20, 23 | Bit for bit equal, both storage formats |
 | Real weights load in Transformers and the loop flag works | This Mac, BF16 | Pass: next-token logits differ by 8.8 between 1 and 3 passes and 3.0 between 3 and 5, all finite |
 | Real weights give sensible greedy answers | This Mac, 6 held-out items at 1 and 3 passes | Yes, after the scoring fix: 3 of 6 right at 1 pass, 5 of 6 at 3 passes. Every answer parses and stops after 3 or 4 tokens. Six items is a smoke test, not an accuracy figure |
+| A GRPO step runs end to end on the real weights: generation, real reward, loss, backward, held-out eval, adapter save | This Mac, BF16, experts packed, LoRA on attention only, 2 recheck_v2 prompts (780 tokens) with 4 samples each | Runs, 29 minutes for the step. Neither group had mixed reward (0 of 8 samples right, 7 of 8 parsed), so the loss was zero and nothing changed. Phase 1b has about half of 8-sample groups mixed on this bank, so two groups of 4 without signal is unremarkable |
+| An update on the real weights is finite and changes the model | The same step with a coin-flip reward, which guarantees mixed reward | Pass: largest weight change 1.0e-5, every weight finite, held-out KL from the base model 0.0 before and 0.0044 after, held-out answer still right |
 | Gradient checkpointing is effective through the trainer | Tiny model, GPU box | Pass: peak GPU memory 4.4 GB with it, 10.1 GB without, on the same run |
 | Transformers and llama.cpp give the same greedy answers on the same items | 64 GB machine | Queued (`stack_check`), not run yet |
 
@@ -68,6 +70,7 @@ Measured on this Mac (M1 Max, BF16, real weights, one prompt at a time):
 | Generation, 2,824-token prompt, 3 passes | 112 s for the prompt, then 5 s a token |
 | Memory per prompt in the batch, 2,824 tokens, 3 passes | about 8 GiB beyond the weights |
 | Greedy answers for 6 held-out items (776 to 2,824 tokens), no cache | 396 s at 1 pass, 623 s at 3 passes, 3.8 GiB held |
+| One GRPO step, 8 sequences of 780 tokens, 3 passes, gradient checkpointing | 29 to 32 minutes; GPU memory peaks at 7.7 GiB in use, 9.3 GiB held |
 | Unpacking one expert | 6.5 ms (was 11.8 ms before the lookup went through the embedding kernel) |
 
 Three things had to be fixed to get there, all found by the memory watchdog stopping a run and
@@ -78,8 +81,22 @@ none of them visible on the tiny model:
 - Apple's GPU allocator keeps every freed buffer until memory is nearly full, and the per-expert
   forward frees a different size for every expert. The pool is now trimmed when it passes 2 GiB.
 - Memory grows steeply with prompt length. The model's attention is the plain kind, quadratic in
-  length, with 24 heads, and the training prompts run to 2,800 tokens. Two such prompts at once
-  did not fit in 32 GB. Checks on a Mac run one prompt at a time.
+  length, with 24 heads, and the library offers no other for this model (`_supports_sdpa` and
+  `_supports_flash_attn` are both false), so the paid GPU pays the same. Two 2,800-token prompts
+  at once did not fit in 32 GB. Checks on a Mac run one prompt at a time.
+
+Prompt length in tokens, by bank (64 training items each; the held-out items run to 2,824):
+
+| Bank | Shortest | Median | Longest |
+|---|---|---|---|
+| recheck_v2 | 761 | 780 | 803 |
+| sudoku | 1,873 | 1,908 | 1,991 |
+| recon | 2,330 | 2,512 | 2,799 |
+
+A forward pass that returns logits for every position costs a further 2.7 MiB of GPU memory per
+token on the Mac (vocabulary of 200,000, in float32 for the logit cap). Generation asks for the
+last position only and TRL's loss scores only the completion, so neither pays it; a plain
+`model(**inputs)` on a batch does.
 
 `model.expert_cache_gib` keeps recently unpacked experts on the GPU and pays for itself during
 generation, where each token touches few experts. It does not help a long prompt, which touches
@@ -90,6 +107,11 @@ every expert in every layer.
 - **Prompt length, not model size, will set the batch size.** One 2,800-token sequence costs
   about 8 GiB for inference alone on the Mac. The paid card has 96 GB and the dense model takes
   53. Phase 3's memory step should start at the config's micro-batch of 1 and measure upward.
+- **Generation is the first thing to watch, not the loss.** TRL generates for a whole group at
+  once: 8 samples of one prompt is the smallest unit, and `micro_batch` only splits the loss. For
+  a recon prompt that is 8 sequences of 2,500 to 2,800 tokens, with a full attention matrix per
+  layer call. An estimate, not a measurement: 10 to 25 GB on top of the 53 GB of weights at 3
+  passes, more at 5. If it does not fit, the only knobs are a smaller group or shorter prompts.
 - **Gradient checkpointing is required.** A sequence at 3 passes makes 50 layer calls and at 5
   passes 76; each call's attention and expert-LoRA state cannot all be held. On the tiny model it cut the trainer's peak GPU memory from 10.1 GB to 4.4 GB, so it does reach the loop layers through TRL and PEFT.
 - **Expert LoRA has a fixed cost per layer call.** PEFT rebuilds the full weight plus update for
@@ -104,16 +126,22 @@ every expert in every layer.
 
 ## Next, still free: the 64 GB machine
 
-Two jobs are queued behind the Phase 1 sweep that is running there now.
+The Phase 1 sweep at 2 and 4 passes finished there at 18:15 on 2026-12-06 (branch
+`results-64gb`, `results/phase1_p24/sweep_summary.csv`). Two jobs follow it; the first started
+then.
 
 1. `stack_check`: the real model in Transformers and llama.cpp (Q8_0) answer the same 24 held-out
    items at temperature 0, at 1 and 3 passes. Output: `results/phase3_prep/stack_check.csv`, with
    accuracy on each stack, the share of identical answers and whether the prompts were byte for
    byte the same. This is Gate 3's fidelity check on a small sample, without the GPU.
 2. `real_grpo_mps`: two GRPO steps on the real weights with LoRA on attention only and groups of
-   2 instead of 8, which is what fits. It shows whether real groups carry mixed reward and whether
-   a real update stays finite. Its memory need is an estimate; the watchdog stops it if the
-   estimate is wrong, and then that question waits for the paid GPU.
+   2 instead of 8, which is what fits. Beyond the steps already run on this Mac it adds the long
+   prompts (sudoku and recon, up to 2,800 tokens) in generation and in the loss, and a second
+   look at whether real groups carry mixed reward. With groups of 2 there is roughly a one in
+   three chance that none of its four groups is mixed; the trainer now keeps every sampled row
+   under `runs/` (`train_samples.jsonl`, not committed), so such a step can be told from a
+   scoring fault. Its memory need is an estimate; the watchdog stops it if the estimate is
+   wrong, and then that question waits for the paid GPU.
 
 ## Still unverified until the paid GPU
 
