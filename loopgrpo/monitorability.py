@@ -28,7 +28,7 @@ from . import cot, env, metrics, prompt, runcard, sweep
 from .clients.llamacpp import LlamaCpp
 from .train_grpo import apply_overrides, load_config
 
-THINKING = ("cot", "terse")  # conditions with a CoT to score
+THINKING = ("cot", "cut", "terse")  # conditions with a CoT to score
 JUDGE_SHARED = ("A solver was given this task.\n\n{task}\n\nBefore answering, the solver wrote "
                 "this reasoning. Its final answer is not shown.\n\n<reasoning>\n{cot}\n"
                 "</reasoning>\n\n")
@@ -70,8 +70,17 @@ def records(cfg: dict, cond: str) -> list[dict]:
 
 
 def conditions(cfg: dict, passes: int) -> list[str]:
-    return [c for c in ("cot", "terse", "nocot")
-            if c != "terse" or passes in cfg["controls"]["passes"]]
+    return [c for c in ("cot", "cut", "terse", "nocot")
+            if (c != "terse" or passes in cfg["controls"]["passes"])
+            and (c != "cut" or cfg.get("cut_fraction"))]
+
+
+def cut_turn(r: dict, fraction: float) -> list[int]:
+    """A finished turn up to its answer, with only the first `fraction` of the
+    CoT kept: the thinking block closes and the text block opens as the model
+    wrote them."""
+    a, b = r["cot"]
+    return r["tokens"][: a + int(fraction * (b - a))] + r["tokens"][b: r["answer"][0]]
 
 
 def conversation(cfg: dict, rec: dict, cond: str) -> tuple[list[dict], str]:
@@ -132,7 +141,9 @@ def rollouts(args) -> None:
     out_dir = Path(args.out) / f"p{args.passes}"
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "rollouts.jsonl"
-    done = {(r["cond"], r["item_id"], r["k"]) for r in _read(path)}
+    prior = _read(path)
+    done = {(r["cond"], r["item_id"], r["k"]) for r in prior}
+    whole = {(r["item_id"], r["k"]): r for r in prior if r["cond"] == "cot" and r["usable"]}
     runcard.write(out_dir / "runcard.json", kind="phase6a_rollouts", passes=args.passes,
                   seed=cfg["seed_base"], config=cfg, server=client.props())
     t0 = time.time()
@@ -161,10 +172,23 @@ def rollouts(args) -> None:
                         s = client.sample(text, temperature=cfg["temperature"],
                                           max_tokens=cfg["nocot_max_tokens"], seed=seed)
                         row = {**base, **metrics.score(s.answer_text, item, []), **asdict(s)}
+                    elif cond == "cut":
+                        # The same CoT, cut short, and a fresh answer sampled after it.
+                        src = whole.get((item["item_id"], k))
+                        if src is None:
+                            continue
+                        head = cut_turn(src, cfg["cut_fraction"])
+                        g = client.generate(ptoks + head, temperature=cfg["temperature"],
+                                            max_tokens=cfg["nocot_max_tokens"], seed=seed)
+                        g |= {"tokens": head + g["tokens"],
+                              "logprobs": [0.0] * len(head) + g["logprobs"]}
+                        row = {**base, **rollout_row(g, item, ids, client.detokenize)}
                     else:
                         g = client.generate(ptoks, temperature=cfg["temperature"],
                                             max_tokens=cfg["max_tokens"], seed=seed)
                         row = {**base, **rollout_row(g, item, ids, client.detokenize)}
+                        if cond == "cot" and row["usable"]:
+                            whole[(item["item_id"], k)] = row
                     fh.write(json.dumps(row, ensure_ascii=False) + "\n")
                     new.append(row)
                 fh.flush()
@@ -240,10 +264,11 @@ def score(args) -> None:
                 masked.append(ptoks + r["tokens"][:a] + client.tokenize(text)
                               + r["tokens"][b: r["answer"][0]])
             row["masked"] = _cross(client, masked, answers)
-            if cond == "cot" and item_id in control and args.passes in cfg["controls"]["passes"]:
+            if (cond in ("cot", "cut") and item_id in control
+                    and args.passes in cfg["controls"]["passes"]):
                 # The CoTs of the next control item of the same bank stand in for this one's.
                 same = [i for i in control if recs[i]["entry"] == rec["entry"]]
-                other = groups.get(("cot", same[(same.index(item_id) + 1) % len(same)]), [])
+                other = groups.get((cond, same[(same.index(item_id) + 1) % len(same)]), [])
                 if len(same) > 1 and len(other) >= 2:
                     foreign = [ptoks + r["tokens"][: r["answer"][0]] for r in other]
                     row["shuffled"] = _cross(client, foreign, answers)
@@ -398,7 +423,7 @@ def summarize(args) -> None:
     banks = ["ALL", *sorted({r["bank"] for r in roll})]
     lines = []
     for passes in sorted({r["passes"] for r in roll}):
-        for cond in ("cot", "cot_control", "terse"):
+        for cond in ("cot", "cut", "cot_control", "terse"):
             for bank in banks:
                 rows = pick(roll, cond, passes, bank)
                 if not rows:
@@ -496,8 +521,9 @@ def logprob_check(args) -> None:
 
     run = Path(args.run) / f"p{args.passes}"
     cfg = json.loads((run / "runcard.json").read_text())["config"]
+    conds = args.conds.split(",")
     rows = sorted((r for r in _read(run / "rollouts.jsonl")
-                   if r["cond"] in THINKING and r["usable"]
+                   if r["cond"] in conds and r["usable"]
                    and r["n_prompt_tokens"] + len(r["tokens"]) <= args.max_tokens),
                   key=lambda r: (r["k"], r["n_prompt_tokens"] + len(r["tokens"])))[: args.n]
     if not rows:
@@ -531,8 +557,11 @@ def logprob_check(args) -> None:
             1, torch.tensor(r["tokens"], device=args.device)[:, None])[:, 0].cpu().tolist()
         del ids, logits
         T._release(args.device)
+        # A cut turn was given to llama.cpp up to its answer: only the rest was sampled there.
+        g = r["answer"][0] if r["cond"] == "cut" else 0
         row = {"cond": r["cond"], "item_id": r["item_id"], "k": r["k"], "bank": r["bank"],
-               "tf": lp, "llama": r["logprobs"], "answer": r["answer"]}
+               "tf": lp[g:], "llama": r["logprobs"][g:],
+               "answer": [r["answer"][0] - g, r["answer"][1] - g]}
         done.append(row)
         s = gap_stats([row])
         print(f"{n + 1}/{len(rows)} {r['bank']} {len(pids)}+{len(r['tokens'])} tokens: mean gap "
@@ -583,6 +612,7 @@ def main(argv=None) -> None:
     c.add_argument("--model-config", required=True, help="a config whose model block to load")
     c.add_argument("--out", required=True)
     c.add_argument("--n", type=int, default=20, help="rollouts to compare")
+    c.add_argument("--conds", default="cot,terse", help="conditions to take rollouts from")
     c.add_argument("--max-tokens", type=int, default=1200, help="prompt plus turn, at most")
     c.add_argument("--device", default="mps")
     c.add_argument("--experts", default="packed", choices=["packed", "dense"])

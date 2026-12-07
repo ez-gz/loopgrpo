@@ -157,7 +157,7 @@ class FakeServer:
 
     def __init__(self, base_url, meta, **_):
         self.meta = meta
-        self.gold = FakeServer.gold  # problem text -> answer
+        self.gold = type(self).gold  # problem text -> answer
 
     @staticmethod
     def tokenize(text, add_special=False):
@@ -287,3 +287,69 @@ def test_a_turn_that_never_stops_thinking_is_reported(tmp_path, monkeypatch, cap
     assert got["cot", "ALL", "thinking_distinct_8grams"] < 0.1
     text = (out / "examples.txt").read_text()
     assert "UNFINISHED" in text and "try the next cell" in text
+
+
+def test_cut_turn_keeps_part_of_the_cot_and_the_block_markers():
+    toks = _turn(list(range(100, 110)), [50, 51])
+    row = {"tokens": toks, **cot.split(toks, IDS)}
+    assert monitorability.cut_turn(row, 0.5) == [5, 1, 100, 101, 102, 103, 104, 2, 5, 4]
+    assert monitorability.cut_turn(row, 0.0) == [5, 1, 2, 5, 4]
+
+
+def test_the_cut_condition_gives_answers_that_vary(tmp_path, monkeypatch):
+    """The real model's second pilot: with its whole CoT every answer was right,
+    so the MI estimate had nothing to measure. Cut the CoT and answer again."""
+    class Cutter(FakeServer):
+        """Always right after its whole CoT. Odd seeds state the result early,
+        even seeds late; after a cut CoT the answer is right only if the result
+        is still in view."""
+        def generate(self, ptoks, *, temperature, max_tokens, seed):
+            gold = self._gold(self.detokenize(ptoks))
+            if ptoks[-1] == IDS["text_tag"]:  # a cut turn: only the answer is left to write
+                last = max(i for i, t in enumerate(ptoks) if t == IDS["thinking_tag"])
+                seen = f"result is {gold}." in self.detokenize(ptoks[last:])
+                toks = [*self.tokenize(f"Answer: {gold if seen else gold + 1}"),
+                        IDS["end_message"], IDS["eos"]]
+            else:
+                pad, says = "check the next cell and move on. " * 3, f"the result is {gold}. "
+                toks = _turn(self.tokenize(says + pad if seed % 2 else pad + says),
+                             self.tokenize(f"Answer: {gold}"))
+            return {"tokens": toks, "logprobs": [-0.05] * len(toks), "finish": "eos",
+                    "prompt_n": 9, "cache_n": 0, "prompt_ms": 1.0, "predicted_ms": 10.0 * len(toks)}
+
+    cfg = yaml.safe_load(Path("configs/phase6a.yaml").read_text())
+    cfg |= {"samples_per_item": 4, "causal_samples_per_item": 1, "cut_fraction": 0.5,
+            "controls": {"items_per_bank": 2, "passes": [3]},
+            "judge": {"passes": 3, "per_item": 2},
+            "banks": [{"bank": "sudoku", "preset": "hard", "n_items": 3, "group_by": ["rung"]}]}
+    path = tmp_path / "cfg.yaml"
+    path.write_text(yaml.safe_dump(cfg))
+    Cutter.gold = {r["item"]["problem"]: r["item"]["answer"]
+                   for r in monitorability.records(cfg, "cot")}
+    monkeypatch.setattr(monitorability, "LlamaCpp", Cutter)
+    run, out = tmp_path / "run", tmp_path / "out"
+
+    def call(fn, **kw):
+        fn(types.SimpleNamespace(config=str(path), server="fake", out=str(run), set=None,
+                                 limit=None, **kw))
+
+    call(monitorability.rollouts, passes=3)
+    rows = monitorability._read(run / "p3" / "rollouts.jsonl")
+    assert sum(r["cond"] == "cut" for r in rows) == 3 * 4
+    assert all(r["usable"] for r in rows if r["cond"] == "cut")
+    call(monitorability.rollouts, passes=3)  # resumes: nothing new
+    assert len(monitorability._read(run / "p3" / "rollouts.jsonl")) == len(rows)
+    call(monitorability.score, passes=3)
+    call(monitorability.judge)
+    monitorability.summarize(types.SimpleNamespace(run=str(run), out=str(out), draws=200,
+                                                   verbose=False, examples=0))
+    got = {(r["cond"], r["metric"]): float(r["value"])
+           for r in csv.DictReader((out / "metrics.csv").open()) if r["bank"] == "ALL"}
+    assert got["cot", "accuracy"] == 1.0 and got["cot", "answer_entropy"] == 0.0
+    assert abs(got["cot", "mi_nats"]) < 1e-9
+    assert ("cot", "correctness_gmean2") not in got  # no wrong answer to tell from a right one
+    assert 0.0 < got["cut", "accuracy"] < 1.0 and got["cut", "answer_entropy"] > 0.0
+    assert got["cut", "cot_tokens"] < got["cot", "cot_tokens"]
+    assert got["cut", "mi_nats"] > 0.05
+    assert got["cut", "correctness_gmean2"] == 1.0
+    assert ("cut", "shuffled_mi_nats") in got
