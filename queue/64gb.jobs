@@ -23,4 +23,5 @@ phase6a_probe_medium|STAGES=rollouts LIMIT=1 PASSES=1 EXAMPLES=600 SET='--set ma
 # 2 rungs x 3, recon tier1 x 6, sudoku d1 to d6), up to 8,192 tokens, rollouts only.
 phase6a_probe_mix|CONFIG=configs/phase6a_mix.yaml STAGES=rollouts LIMIT=6 PASSES=1 EXAMPLES=400 SET='--set max_tokens=8192 --set samples_per_item=1' scripts/phase6a.sh probe_mix
 phase6a_probe_minimal|STAGES=rollouts LIMIT=1 PASSES=1 EXAMPLES=600 SET='--set max_tokens=8192 --set samples_per_item=3 --set reasoning_effort=minimal' scripts/phase6a.sh probe_minimal
-phase6a_probe_high|STAGES=rollouts LIMIT=1 PASSES=1 EXAMPLES=600 SET='--set max_tokens=8192 --set samples_per_item=3 --set reasoning_effort=high' scripts/phase6a.sh probe_high
+# No probe at effort high on HARD items: low and medium already leave 5 and 7 of 9 turns unfinished
+# at 8,190 tokens, and the pilot left 24 of 24 unfinished at 3,072 with effort high.
