@@ -1,0 +1,39 @@
+import argparse
+import csv
+import json
+
+import pytest
+
+from loopgrpo import stack_check
+
+
+def rows(answers: dict, passes: int, sha: str = "p") -> str:
+    return "".join(json.dumps({"item_id": i, "bank": i.split("/")[0], "answer_text": a,
+                               "reward": float(a.strip() == "7"), "passes": passes,
+                               "prompt_sha": sha}) + "\n" for i, a in answers.items())
+
+
+def test_compare_reports_accuracy_agreement_and_tolerance(tmp_path):
+    run, out = tmp_path / "run", tmp_path / "out"
+    run.mkdir()
+    ids = [f"recon/{k}" for k in range(10)] + [f"sudoku/{k}" for k in range(10)]
+    tf = dict.fromkeys(ids, "7")
+    llama = {**tf, "recon/0": " 7", "sudoku/0": "3", "sudoku/1": "4"}  # a space is not a disagreement
+    for name, answers in (("tf_p3", tf), ("llama_p3", llama), ("tf_p1", tf)):  # p1 has no llama.cpp half
+        (run / f"{name}.jsonl").write_text(rows(answers, int(name[-1])))
+        (run / f"{name}.meta.json").write_text(json.dumps({"stack": name}))
+    stack_check.compare(argparse.Namespace(run=str(run), out=str(out)))
+    table = {r["task"]: r for r in csv.DictReader((out / "stack_check.csv").open())}
+    assert set(table) == {"all", "recon", "sudoku"} and all(r["passes"] == "3" for r in table.values())
+    assert table["recon"]["same_answer"] == "1.0" and table["recon"]["within_tolerance"] == "True"
+    assert table["sudoku"]["llama_acc"] == "0.8" and table["sudoku"]["within_tolerance"] == "False"
+    assert table["all"]["diff"] == "0.1" and table["all"]["same_prompt"] == "1.0"
+    assert len(json.loads((out / "stack_check.json").read_text())) == 3
+
+
+def test_compare_refuses_different_item_sets(tmp_path):
+    for name, answers in (("tf_p1", {"recon/0": "7"}), ("llama_p1", {"recon/1": "7"})):
+        (tmp_path / f"{name}.jsonl").write_text(rows(answers, 1))
+        (tmp_path / f"{name}.meta.json").write_text("{}")
+    with pytest.raises(SystemExit, match="different items"):
+        stack_check.compare(argparse.Namespace(run=str(tmp_path), out=str(tmp_path / "out")))

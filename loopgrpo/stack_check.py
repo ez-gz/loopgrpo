@@ -1,0 +1,199 @@
+"""Do Transformers and llama.cpp give the same greedy answers on the real weights?
+
+The training stack (Transformers) and the stack every number so far came from
+(llama.cpp, Q8_0) each answer the same held-out items of a training config at
+temperature 0, and the answers are compared item by item.
+
+    python -m loopgrpo.stack_check tf --config configs/phase4_draft.yaml --passes 1 3 \
+        --limit 24 --device mps --out runs/stack_check
+    python -m loopgrpo.stack_check llama --config configs/phase4_draft.yaml --passes 1 \
+        --limit 24 --server URL --out runs/stack_check
+    python -m loopgrpo.stack_check compare --run runs/stack_check --out results/phase3_prep
+
+`tf` loads the model with packed experts (packed_experts.py), so it fits a Mac,
+and also records that the pass count changes the logits. Raw rows stay under
+runs/; `compare` writes the summary to commit.
+"""
+import argparse
+import csv
+import hashlib
+import json
+import time
+from collections import defaultdict
+from pathlib import Path
+
+from . import env, metrics, prompt, runcard
+from . import train_grpo as T
+from .clients.llamacpp import LlamaCpp
+
+TOLERANCE = 0.05  # Gate 3: accuracy within 5 points
+
+
+def config(args) -> dict:
+    cfg = T.load_config(args.config)
+    T.apply_overrides(cfg, args.set or [])
+    return cfg
+
+
+def records(cfg: dict, limit: int) -> list[dict]:
+    """The config's held-out items, the first `limit` of each task."""
+    train = T.build_records(cfg["train"]["tasks"], cfg["train"]["seed_base"], cfg["seed"])
+    by_entry = defaultdict(list)
+    for r in T.heldout_records(cfg, train):
+        by_entry[r["entry"]].append(r)
+    return [r for rs in by_entry.values() for r in rs[:limit]]
+
+
+def sha(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def write(path: Path, rows: list[dict], meta: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+    path.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    print(json.dumps(meta), flush=True)
+
+
+def tf(args) -> None:
+    import torch
+    from transformers import AutoTokenizer
+
+    cfg = config(args)
+    mc = {**cfg["model"], "experts": args.experts, "passes": args.passes[0], "device": args.device}
+    tok = AutoTokenizer.from_pretrained(mc["id"], revision=mc.get("revision"))
+    if tok.pad_token is None:
+        tok.pad_token = tok.eos_token
+    m = T.find_markers(tok)
+    T.check_markers(tok, m, cfg.get("chat_template_kwargs") or {})
+    rows = T.to_rows(records(cfg, args.limit), tok, cfg.get("chat_template_kwargs") or {})
+    t0 = time.time()
+    model = T.load_model(mc).to(args.device).eval()
+    load_s = time.time() - t0
+    runcard.write(Path(args.out) / "runcard.json", kind="stack_check", passes=args.passes,
+                  seed=cfg["seed"], config=cfg | {"limit": args.limit, "experts": args.experts})
+
+    def held_gb():
+        return round(torch.mps.driver_allocated_memory() / 2**30, 1) if args.device == "mps" else (
+            round(torch.cuda.max_memory_allocated() / 2**30, 1) if args.device == "cuda" else None)
+
+    # The loop flag: the same prompt must give different next-token logits at each pass count.
+    probe = tok(rows[0]["prompt"], return_tensors="pt").to(args.device)
+    last = {}
+    for p in (1, 3, 5):
+        T.set_passes(model.config, p)
+        with torch.no_grad():
+            last[p] = model(**probe).logits[0, -1].float().cpu()
+    flag = {f"max_logit_diff_p{a}_p{b}": round(float((last[a] - last[b]).abs().max()), 4)
+            for a, b in ((1, 3), (3, 5), (1, 5))}
+    flag["finite"] = all(bool(torch.isfinite(v).all()) for v in last.values())
+    print("loop flag", json.dumps(flag), flush=True)
+
+    for p in args.passes:
+        T.set_passes(model.config, p)
+        t0 = time.time()
+        dump = Path(args.out) / f"tf_p{p}.raw.jsonl"
+        T.evaluate(model, tok, rows, m, max_new_tokens=cfg["grpo"]["max_completion_length"],
+                   batch_size=args.batch_size, dump=dump)
+        by_id = {r["item_id"]: r for r in rows}
+        scored = [{**json.loads(line), "passes": p} for line in dump.read_text().splitlines()]
+        for r in scored:
+            r["prompt_sha"] = sha(by_id[r["item_id"]]["prompt"])
+        dump.unlink()
+        write(Path(args.out) / f"tf_p{p}.jsonl", scored, {
+            "stack": "transformers", "experts": args.experts, "passes": p, "n": len(scored),
+            "device": args.device, "dtype": mc.get("dtype"), "load_s": round(load_s),
+            "eval_s": round(time.time() - t0), "memory_gib": held_gb(), "loop_flag": flag,
+            "torch": torch.__version__})
+
+
+def llama(args) -> None:
+    cfg = config(args)
+    recs = records(cfg, args.limit)
+    client = LlamaCpp(args.server, prompt.model_meta())
+    alias = client.check_passes(args.passes[0])
+    p, t0, rows = args.passes[0], time.time(), []
+    # Items of one seed share their shots: back to back, the server re-reads only the last problem.
+    for rec in sorted(recs, key=lambda r: r["item"]["item_id"].rsplit("/", 1)[0]):
+        item, shots = rec["item"], rec["shots"]
+        text = client.apply_template(env.build_messages(item, shots))
+        s = client.sample(text, temperature=0.0, max_tokens=cfg["grpo"]["max_completion_length"], seed=0)
+        rows.append({**metrics.score(s.answer_text, item, shots), "item_id": item["item_id"],
+                     "bank": rec["entry"], "rung": rec["rung_key"], "answer_text": s.answer_text,
+                     "passes": p, "prompt_sha": sha(text)})
+    write(Path(args.out) / f"llama_p{p}.jsonl", rows, {
+        "stack": "llama.cpp", "server": alias, "passes": p, "n": len(rows),
+        "eval_s": round(time.time() - t0)})
+
+
+def compare(args) -> None:
+    run, out = Path(args.run), Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    def load(path):
+        return {r["item_id"]: r for r in map(json.loads, path.read_text().splitlines())}
+
+    table, metas = [], []
+    for tf_path in sorted(run.glob("tf_p*.jsonl")):
+        p = int(tf_path.stem.split("_p")[1])
+        metas.append(json.loads(tf_path.with_suffix(".meta.json").read_text()))
+        ll_path = run / f"llama_p{p}.jsonl"
+        if not ll_path.exists():
+            continue
+        metas.append(json.loads(ll_path.with_suffix(".meta.json").read_text()))
+        a, b = load(tf_path), load(ll_path)
+        if a.keys() != b.keys():
+            raise SystemExit(f"p{p}: the two stacks answered different items")
+        groups = defaultdict(list)
+        for i in a:
+            groups[a[i]["bank"]].append(i)
+            groups["all"].append(i)
+        for bank, ids in sorted(groups.items()):
+            n = len(ids)
+            tf_acc = sum(a[i]["reward"] for i in ids) / n
+            ll_acc = sum(b[i]["reward"] for i in ids) / n
+            table.append({
+                "passes": p, "task": bank, "n": n, "tf_acc": round(tf_acc, 4),
+                "llama_acc": round(ll_acc, 4), "diff": round(tf_acc - ll_acc, 4),
+                "same_answer": round(sum(a[i]["answer_text"].strip() == b[i]["answer_text"].strip()
+                                         for i in ids) / n, 4),
+                "same_prompt": round(sum(a[i]["prompt_sha"] == b[i]["prompt_sha"] for i in ids) / n, 4),
+                "within_tolerance": abs(tf_acc - ll_acc) <= TOLERANCE})
+    if table:
+        with (out / "stack_check.csv").open("w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(table[0]))
+            w.writeheader()
+            w.writerows(table)
+    (out / "stack_check.json").write_text(json.dumps(metas, indent=2) + "\n")
+    for row in table:
+        print(row)
+    print(f"{len(table)} rows -> {out}/stack_check.csv; run details -> {out}/stack_check.json")
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name, fn in (("tf", tf), ("llama", llama)):
+        p = sub.add_parser(name)
+        p.add_argument("--config", required=True)
+        p.add_argument("--passes", type=int, nargs="+", required=True)
+        p.add_argument("--limit", type=int, default=24, help="held-out items per task")
+        p.add_argument("--out", required=True)
+        p.add_argument("--set", action="append", metavar="KEY=VALUE", help="override a config value")
+        p.set_defaults(fn=fn)
+        if name == "tf":
+            p.add_argument("--device", default="mps")
+            p.add_argument("--experts", default="packed", choices=["packed", "dense"])
+            p.add_argument("--batch-size", type=int, default=8)
+        else:
+            p.add_argument("--server", required=True)
+    p = sub.add_parser("compare")
+    p.add_argument("--run", required=True)
+    p.add_argument("--out", required=True)
+    p.set_defaults(fn=compare)
+    args = ap.parse_args(argv)
+    args.fn(args)
+
+
+if __name__ == "__main__":
+    main()

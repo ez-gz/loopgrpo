@@ -60,3 +60,12 @@ def test_failures_are_named(tmp_path):
                         (_runs(), None)):                      # Weave never checked
         line, ok = _verdict(tmp_path, runs, weave)
         assert not ok and line == "**Gate 2: NOT PASSED**"
+
+
+def test_a_better_arm_does_not_carry_the_gate(tmp_path):
+    runs = _runs(final=0.22)  # the plan's own run rises 9 points
+    arm = dict(runs["phase2_small"])
+    arm["heldout"] = [{**h, "reward": r} for h, r in zip(arm["heldout"], [0.13, 0.5, 0.7])]
+    runs["phase2_small_beta0.04"] = arm
+    line, ok = _verdict(tmp_path, runs, WEAVE)
+    assert not ok and line == "**Gate 2: NOT PASSED**"
