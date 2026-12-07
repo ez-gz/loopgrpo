@@ -1,0 +1,3 @@
+# gpubox syncs with rsync --delete: anything that exists only on the box and is
+# not listed here is removed by the next synced `gpubox run`.
+runs

@@ -1,0 +1,129 @@
+{
+  "kind": "grpo",
+  "started_at": "2026-12-06T08:01:49-0800",
+  "git_sha": "e5d282283a788ee119da5a4e9192d6b4cb47813a",
+  "git_dirty": false,
+  "nocot_bench_sha": "84fad6bb0fcf5a24ae9a67c228180b2b31b1700a",
+  "pins": {
+    "NOCOT_BENCH_SHA": "84fad6bb0fcf5a24ae9a67c228180b2b31b1700a",
+    "LLAMA_CPP_TAG": "b13023",
+    "MODEL_REPO": "thinkingmachines/TML-d24-varloop-research",
+    "MODEL_REV": "422ff4f8301c1e26ffbc3ec999a16f4bb450e78c",
+    "GGUF_REPO": "ggml-org/TML-d24-varloop-research-GGUF",
+    "GGUF_REV": "7af7f5e17b57395455bd8a37d8cfefa98824ca6e",
+    "GSM8K_SHA": "3101c7d5072418e28b9008a6636bde82a006892c",
+    "GSM8K_SHA256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+  },
+  "passes": null,
+  "seed": 1,
+  "config": {
+    "name": "phase2_small_seed1",
+    "seed": 1,
+    "model": {
+      "id": "Qwen/Qwen3-0.6B",
+      "revision": null,
+      "device": "cuda",
+      "passes": null,
+      "dtype": "float32"
+    },
+    "chat_template_kwargs": {
+      "reasoning_effort": "none",
+      "enable_thinking": false
+    },
+    "train": {
+      "seed_base": 10000,
+      "tasks": [
+        {
+          "name": "sudoku_4x4",
+          "bank": "sudoku",
+          "n_items": 400,
+          "group_by": [
+            "rung"
+          ],
+          "knobs": {
+            "dials": [
+              [
+                4,
+                2,
+                2,
+                6,
+                1
+              ],
+              [
+                4,
+                2,
+                2,
+                9,
+                2
+              ]
+            ]
+          }
+        },
+        {
+          "name": "recheck_short",
+          "bank": "recheck_v2",
+          "n_items": 400,
+          "group_by": [
+            "rung",
+            "difficulty"
+          ],
+          "knobs": {
+            "plan": {
+              "recheck_v2:noref": [
+                [
+                  0.25,
+                  3,
+                  12
+                ]
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "heldout": {
+      "seed_base": 20000,
+      "n_items": 100
+    },
+    "grpo": {
+      "num_generations": 8,
+      "prompts_per_step": 4,
+      "prompts_per_generation": 1,
+      "micro_batch": 1,
+      "gradient_checkpointing": true,
+      "temperature": 1.0,
+      "max_completion_length": 32,
+      "learning_rate": 1e-05,
+      "beta": 0.0,
+      "loss_type": "dapo",
+      "scale_rewards": "group",
+      "max_steps": 200
+    },
+    "lora": {
+      "r": 16,
+      "alpha": 32,
+      "dropout": 0.0,
+      "target_modules": "all-linear"
+    },
+    "eval": {
+      "every_steps": 25,
+      "batch_size": 4
+    },
+    "tracking": {
+      "wandb_project": "loopgrpo",
+      "weave_project": "loopgrpo"
+    },
+    "model_commit": null,
+    "zero_reward": false,
+    "versions": {
+      "torch": "2.15.0+cu132",
+      "transformers": "5.26.0",
+      "trl": "1.19.0",
+      "peft": "0.22.0"
+    }
+  },
+  "host": {
+    "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.35",
+    "machine": "x86_64"
+  }
+}

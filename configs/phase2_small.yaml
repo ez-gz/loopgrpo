@@ -1,0 +1,61 @@
+# Phase 2: prove the GRPO loop on a small dense model (eng plan, Phase 2).
+# The Phase 4 config is this file with a different model.id, model.device and
+# model.passes, and its own tasks.
+name: phase2_small
+seed: 0
+model:
+  id: Qwen/Qwen3-0.6B
+  revision: null
+  device: mps
+  passes: null # a dense model has no loop count
+  dtype: float32
+# Passed to the chat template. A template ignores the names it does not use:
+# reasoning_effort is the looped model's switch, enable_thinking is Qwen's.
+chat_template_kwargs:
+  reasoning_effort: none
+  enable_thinking: false
+train:
+  seed_base: 10000
+  tasks:
+    # dials are [size, box rows, box cols, blanks, difficulty]: 4x4 grids only.
+    - name: sudoku_4x4
+      bank: sudoku
+      n_items: 400
+      group_by: [rung]
+      knobs:
+        dials: [[4, 2, 2, 6, 1], [4, 2, 2, 9, 2]]
+    # plan entries are [difficulty, sheet lines, items per seed]: 3-line sheets.
+    - name: recheck_short
+      bank: recheck_v2
+      n_items: 400
+      group_by: [rung, difficulty]
+      knobs:
+        plan:
+          "recheck_v2:noref": [[0.25, 3, 12]]
+heldout:
+  seed_base: 20000
+  n_items: 100 # per task
+grpo:
+  num_generations: 8
+  prompts_per_step: 4 # prompts per optimizer step
+  prompts_per_generation: 1 # prompts sampled at once; bounds generation memory
+  micro_batch: 1 # completions per backward pass; bounds training memory
+  gradient_checkpointing: true # trades time for memory on a 32 GB Mac
+  temperature: 1.0
+  max_completion_length: 32
+  learning_rate: 1.0e-5
+  beta: 0.0 # KL coefficient; held-out KL is logged whatever this is
+  loss_type: dapo
+  scale_rewards: group
+  max_steps: 200
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.0
+  target_modules: all-linear
+eval:
+  every_steps: 25
+  batch_size: 4
+tracking:
+  wandb_project: loopgrpo
+  weave_project: loopgrpo

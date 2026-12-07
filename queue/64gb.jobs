@@ -1,0 +1,4 @@
+# Jobs for the 64 GB Apple Silicon host. Format: job-name|command
+phase1b|scripts/run_sweep.sh configs/phase1b_mix.yaml phase1b
+phase1_p24|PASSES="2 4" scripts/run_sweep.sh configs/phase1_sweep.yaml phase1_p24
+p4_parity_mps|uv run --group train python -m loopgrpo.train_grpo --config configs/phase4_draft.yaml --device mps --set model.id=Qwen/Qwen3-0.6B --set model.revision=null --set model.passes=null --max-steps 3 --heldout-limit 16 --no-track --name p4_parity_mps && mkdir -p results/phase2/parity_mps && cp runs/p4_parity_mps/summary.json runs/p4_parity_mps/runcard.json runs/p4_parity_mps/heldout.jsonl runs/p4_parity_mps/train_groups.jsonl results/phase2/parity_mps/

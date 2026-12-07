@@ -25,6 +25,11 @@ def _norm(s: str) -> str:
     return " ".join(s.split())
 
 
+def problem_key(item: dict) -> str:
+    """An item's problem text, normalised: equal keys are the same problem."""
+    return _norm(item["problem"])
+
+
 @lru_cache
 def sealed_problems(bank: str) -> frozenset[str]:
     """Every problem text in the sealed bank (shots and evals), normalised."""

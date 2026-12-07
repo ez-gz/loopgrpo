@@ -17,6 +17,23 @@ def _git(args: list[str], cwd: Path) -> str:
         return "unknown"
 
 
+STAMP = REPO / ".source.json"
+
+
+def source() -> dict:
+    """The git state of this tree. A copy synced without `.git` (the GPU box)
+    reads it from `.source.json`, which `python -m loopgrpo.runcard` writes
+    before the sync."""
+    sha = _git(["rev-parse", "HEAD"], REPO)
+    if sha != "unknown":
+        return {"git_sha": sha,
+                "git_dirty": bool(_git(["status", "--porcelain", "--ignore-submodules"], REPO)),
+                "nocot_bench_sha": _git(["rev-parse", "HEAD"], NOCOT_ROOT)}
+    if STAMP.exists():
+        return json.loads(STAMP.read_text())
+    return {"git_sha": "unknown", "git_dirty": None, "nocot_bench_sha": "unknown"}
+
+
 def write(path: Path, *, kind: str, passes: int, seed: int, config: dict,
           server: dict | None = None) -> dict:
     """git SHA, model revision, pass count, seed, full config, plus the server's
@@ -24,9 +41,7 @@ def write(path: Path, *, kind: str, passes: int, seed: int, config: dict,
     card = {
         "kind": kind,
         "started_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-        "git_sha": _git(["rev-parse", "HEAD"], REPO),
-        "git_dirty": bool(_git(["status", "--porcelain", "--ignore-submodules"], REPO)),
-        "nocot_bench_sha": _git(["rev-parse", "HEAD"], NOCOT_ROOT),
+        **source(),
         "pins": pins(),
         "passes": passes,
         "seed": seed,
@@ -39,3 +54,8 @@ def write(path: Path, *, kind: str, passes: int, seed: int, config: dict,
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(card, indent=2) + "\n")
     return card
+
+
+if __name__ == "__main__":
+    STAMP.write_text(json.dumps(source(), indent=2) + "\n")
+    print(STAMP.read_text(), end="")

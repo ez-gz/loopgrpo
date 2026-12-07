@@ -1,0 +1,39 @@
+# Phase 1b: a closer look at the rungs that respond to loop depth.
+#
+# Phase 1 passed its gate, but the training mix it picked is 200 sudoku items
+# against 55 from recheck_v2 and recon, and those two are the banks that move
+# with pass count. Their easy rungs were measured on 11 items each, so a rung
+# could miss the 30% mixed-reward bar by one item (recheck_v2:ref@d0.75 had 3 of
+# 11 at 1 pass; recon:t4core had 10 of 34). This sweep puts 48 fresh items on
+# each of those rungs. Same sampling as Phase 1; new seeds, so nothing repeats.
+seed_base: 12000
+samples_per_item: 8
+temperature: 1.0
+max_tokens: 32
+passes: [1, 3, 5]
+banks:
+  # plan entries are [difficulty, sheet lines, items per seed].
+  - name: recheck_v2_ref
+    bank: recheck_v2
+    n_items: 144
+    group_by: [rung, difficulty]
+    knobs:
+      plan:
+        "recheck_v2:ref": [[0.5, 4, 12], [0.75, 6, 12], [1, 8, 12]]
+  - name: recheck_v2_noref
+    bank: recheck_v2
+    n_items: 240
+    group_by: [rung, difficulty]
+    knobs:
+      plan:
+        "recheck_v2:noref": [[0.25, 3, 12], [0.5, 4, 12], [0.75, 6, 12], [1, 8, 12], [2, 14, 12]]
+  # composition entries are [template, tier, items per seed, rung].
+  - name: recon_easy
+    bank: recon
+    n_items: 96
+    group_by: [rung]
+    knobs:
+      composition:
+        - [restate, 1, 24, "recon:tier1"]
+        - [basis, 4, 12, "recon:t4core"]
+        - [entity, 4, 12, "recon:t4core"]
