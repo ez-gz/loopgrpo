@@ -1,0 +1,51 @@
+guarded: needs 66% of 64 GiB available, 91% is
+[transformers] Unknown quantization type, got modelopt - supported types are: ['awq', 'bitsandbytes_4bit', 'bitsandbytes_8bit', 'gptq', 'aqlm', 'quanto', 'quark', 'fouroversix', 'fp_quant', 'eetq', 'higgs', 'hqq', 'compressed-tensors', 'fbgemm_fp8', 'torchao', 'bitnet', 'vptq', 'spqr', 'fp8', 'gguf', 'nvfp4', 'mxfp8', 'auto-round', 'mxfp4', 'metal', 'sinq', 'gemma']. Hence, we will skip the quantization. To remove the warning, you can delete the quantization_config attribute in config.json
+Loading weights:   0%|          | 0/1067 [00:00<?, ?it/s]Loading weights:  51%|█████▏    | 548/1067 [00:00<00:00, 5469.94it/s]Loading weights: 100%|██████████| 1067/1067 [00:00<00:00, 6154.22it/s]
+[transformers] [1mInkling2LoopForConditionalGeneration LOAD REPORT[0m from: thinkingmachines/TML-d24-varloop-research
+Key                                                           | Status     |  | 
+--------------------------------------------------------------+------------+--+-
+model.language_model.layers.{0...23}.mlp.experts.down_proj    | UNEXPECTED |  | 
+model.language_model.layers.{0...23}.mlp.experts.gate_up_proj | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+experts memory-mapped, packed: 14.6 GiB; cache for unpacked experts: 8.0 GiB
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+[transformers] `causal_conv1d_update` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+p3 1/24 recheck_v2:noref@d0.25 778 tokens: 7/8 right, 91 s
+p3 2/24 recheck_v2:noref@d0.25 776 tokens: 0/8 right, 180 s
+p3 3/24 recheck_v2:noref@d0.25 776 tokens: 0/8 right, 270 s
+p3 4/24 recheck_v2:noref@d0.25 780 tokens: 6/8 right, 347 s
+p3 5/24 recheck_v2:ref@d0.5 791 tokens: 2/8 right, 429 s
+p3 6/24 recheck_v2:ref@d0.5 797 tokens: 0/8 right, 648 s
+p3 7/24 recheck_v2:ref@d0.5 797 tokens: 0/8 right, 852 s
+p3 8/24 recheck_v2:ref@d0.5 801 tokens: 7/8 right, 973 s
+p3 9/24 sudoku:d1 1876 tokens: 5/8 right, 1230 s
+p3 10/24 sudoku:d2 1873 tokens: 3/8 right, 1480 s
+p3 11/24 sudoku:d1 1876 tokens: 7/8 right, 1734 s
+p3 12/24 sudoku:d2 1875 tokens: 0/8 right, 1996 s
+p3 13/24 sudoku:d3 1911 tokens: 3/8 right, 2256 s
+p3 14/24 sudoku:d4 1907 tokens: 1/8 right, 2517 s
+p3 15/24 sudoku:d5 1987 tokens: 6/8 right, 2791 s
+p3 16/24 sudoku:d6 1976 tokens: 2/8 right, 3064 s
+p3 17/24 recon:tier1 2652 tokens: 8/8 right, 3483 s
+p3 18/24 recon:tier1 2655 tokens: 8/8 right, 3904 s
+p3 19/24 recon:tier1 2669 tokens: 7/8 right, 4327 s
+p3 20/24 recon:tier1 2658 tokens: 4/8 right, 4749 s
+p3 21/24 recon:tier1 2660 tokens: 1/8 right, 5182 s
+p3 22/24 recon:tier1 2649 tokens: 6/8 right, 5603 s
+p3 23/24 recon:tier1 2655 tokens: 5/8 right, 6024 s
+p3 24/24 recon:tier1 2824 tokens: 3/8 right, 6486 s
+{'passes': 3, 'bank': 'recheck_v2', 'rung': 'ALL', 'n_items': 8, 'n_samples': 64, 'accuracy': 0.3438, 'reward_mixed': 0.5, 'answers_differ': 1.0, 'parsed': 0.9219, 'clean': 0.9219, 'mean_tokens': 5.5312}
+{'passes': 3, 'bank': 'recheck_v2', 'rung': 'recheck_v2:noref@d0.25', 'n_items': 4, 'n_samples': 32, 'accuracy': 0.4062, 'reward_mixed': 0.5, 'answers_differ': 1.0, 'parsed': 0.9688, 'clean': 0.9688, 'mean_tokens': 4.0312}
+{'passes': 3, 'bank': 'recheck_v2', 'rung': 'recheck_v2:ref@d0.5', 'n_items': 4, 'n_samples': 32, 'accuracy': 0.2812, 'reward_mixed': 0.5, 'answers_differ': 1.0, 'parsed': 0.875, 'clean': 0.875, 'mean_tokens': 7.0312}
+{'passes': 3, 'bank': 'recon', 'rung': 'ALL', 'n_items': 8, 'n_samples': 64, 'accuracy': 0.6562, 'reward_mixed': 0.75, 'answers_differ': 0.75, 'parsed': 0.9844, 'clean': 0.9844, 'mean_tokens': 3.0469}
+{'passes': 3, 'bank': 'recon', 'rung': 'recon:tier1', 'n_items': 8, 'n_samples': 64, 'accuracy': 0.6562, 'reward_mixed': 0.75, 'answers_differ': 0.75, 'parsed': 0.9844, 'clean': 0.9844, 'mean_tokens': 3.0469}
+{'passes': 3, 'bank': 'sudoku', 'rung': 'ALL', 'n_items': 8, 'n_samples': 64, 'accuracy': 0.4219, 'reward_mixed': 0.875, 'answers_differ': 1.0, 'parsed': 1.0, 'clean': 1.0, 'mean_tokens': 3.0}
+{'passes': 3, 'bank': 'sudoku', 'rung': 'sudoku:d1', 'n_items': 2, 'n_samples': 16, 'accuracy': 0.75, 'reward_mixed': 1.0, 'answers_differ': 1.0, 'parsed': 1.0, 'clean': 1.0, 'mean_tokens': 3.0}
+{'passes': 3, 'bank': 'sudoku', 'rung': 'sudoku:d2', 'n_items': 2, 'n_samples': 16, 'accuracy': 0.1875, 'reward_mixed': 0.5, 'answers_differ': 1.0, 'parsed': 1.0, 'clean': 1.0, 'mean_tokens': 3.0}
+{'passes': 3, 'bank': 'sudoku', 'rung': 'sudoku:d3', 'n_items': 1, 'n_samples': 8, 'accuracy': 0.375, 'reward_mixed': 1.0, 'answers_differ': 1.0, 'parsed': 1.0, 'clean': 1.0, 'mean_tokens': 3.0}
+{'passes': 3, 'bank': 'sudoku', 'rung': 'sudoku:d4', 'n_items': 1, 'n_samples': 8, 'accuracy': 0.125, 'reward_mixed': 1.0, 'answers_differ': 1.0, 'parsed': 1.0, 'clean': 1.0, 'mean_tokens': 3.0}
+{'passes': 3, 'bank': 'sudoku', 'rung': 'sudoku:d5', 'n_items': 1, 'n_samples': 8, 'accuracy': 0.75, 'reward_mixed': 1.0, 'answers_differ': 1.0, 'parsed': 1.0, 'clean': 1.0, 'mean_tokens': 3.0}
+{'passes': 3, 'bank': 'sudoku', 'rung': 'sudoku:d6', 'n_items': 1, 'n_samples': 8, 'accuracy': 0.25, 'reward_mixed': 1.0, 'answers_differ': 1.0, 'parsed': 1.0, 'clean': 1.0, 'mean_tokens': 3.0}
+12 rows -> results/phase3_prep/sampled.csv
