@@ -46,3 +46,22 @@ phase6a_cut_p3|CONFIG=configs/phase6a_mix.yaml BANKS=recheck_v2,sudoku LIMIT=3 P
 phase6a_logprobs_cut|CONDS=cut OUT=results/phase6/pilot2/logprobs_cut scripts/phase6a_logprobs.sh pilot2 3
 phase6a_cut_p1|CONFIG=configs/phase6a_mix.yaml BANKS=recheck_v2,sudoku LIMIT=3 PASSES=1 EXAMPLES=300 SET='--set max_tokens=4096 --set samples_per_item=4 --set controls.items_per_bank=2 --set judge.per_item=2 --set causal_samples_per_item=1 --set cut_fraction=0.5' scripts/phase6a.sh pilot2
 phase6a_cut_p5|CONFIG=configs/phase6a_mix.yaml BANKS=recheck_v2,sudoku LIMIT=3 PASSES=5 EXAMPLES=300 SET='--set max_tokens=4096 --set samples_per_item=4 --set controls.items_per_bank=2 --set judge.per_item=2 --set causal_samples_per_item=1 --set cut_fraction=0.5' scripts/phase6a.sh pilot2
+# Step 6a as proposed in results/phase6/6a.md (Griffin, 2026-12-08: the machine is free for
+# 24 hours). configs/phase6a_cuts.yaml: 24 prompts where thinking finishes (12 recheck on both
+# training rungs, 12 sudoku on dials 1 to 3), 8 samples, up to 4,096 tokens, each finished CoT
+# also cut at 25%, 50% and 75% with a fresh answer sampled. One run directory (6a), so every
+# job reuses what the earlier ones wrote and can be stopped and started again.
+# Ordered by value. First the rollouts at each pass count: they give accuracy against the
+# share of the CoT shown, the main readout. About 2, 3.5 and 6 to 10 hours.
+phase6a_roll_p1|CONFIG=configs/phase6a_cuts.yaml STAGES=rollouts PASSES=1 EXAMPLES=300 scripts/phase6a.sh 6a
+phase6a_roll_p3|CONFIG=configs/phase6a_cuts.yaml STAGES=rollouts PASSES=3 EXAMPLES=300 scripts/phase6a.sh 6a
+phase6a_roll_p5|CONFIG=configs/phase6a_cuts.yaml STAGES=rollouts PASSES=5 EXAMPLES=300 scripts/phase6a.sh 6a
+# Then the cross-scoring for MI, masked MI, the shuffled control and causal use. About 1, 1.5
+# and 2.5 hours.
+phase6a_score_p3|CONFIG=configs/phase6a_cuts.yaml STAGES=score PASSES=3 scripts/phase6a.sh 6a
+phase6a_score_p1|CONFIG=configs/phase6a_cuts.yaml STAGES=score PASSES=1 scripts/phase6a.sh 6a
+phase6a_score_p5|CONFIG=configs/phase6a_cuts.yaml STAGES=score PASSES=5 scripts/phase6a.sh 6a
+# Last, the judge: this model at 3 passes reads every CoT. About 5 hours. With a Tinker
+# credential on this machine, JUDGE=tinker does it on the free Inkling 2 Mini in well under
+# an hour and frees the machine; the line is changed here before it is reached if so.
+phase6a_judge|CONFIG=configs/phase6a_cuts.yaml STAGES=judge scripts/phase6a.sh 6a

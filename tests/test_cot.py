@@ -356,3 +356,49 @@ def test_the_cut_condition_gives_answers_that_vary(tmp_path, monkeypatch):
     assert got["cut", "mi_nats"] > 0.05
     assert got["cut", "correctness_gmean2"] == 1.0
     assert ("cut", "shuffled_mi_nats") in got
+
+
+def test_several_cut_fractions_and_no_terse_control(tmp_path, monkeypatch):
+    """Step 6a as proposed: the CoT cut at several points, each its own
+    condition, and no terse-prompt rollouts."""
+    cfg = yaml.safe_load(Path("configs/phase6a_cuts.yaml").read_text())
+    assert monitorability.cut_conditions(cfg) == {"cut25": 0.25, "cut50": 0.5, "cut75": 0.75}
+    assert monitorability.conditions(cfg, 3) == ["cot", "cut25", "cut50", "cut75", "nocot"]
+    assert monitorability.conditions(cfg | {"cut_fractions": [], "cut_fraction": 0.5}, 1) == \
+        ["cot", "cut", "nocot"]
+    recs = monitorability.records(cfg, "cot")
+    rungs = [r["rung_key"] for r in recs]
+    assert len(recs) == 24 and {rungs.count(k) for k in set(rungs)} == {6, 4}
+    assert set(rungs) == {"recheck_v2:noref@d0.25", "recheck_v2:ref@d0.5",
+                          "sudoku:d1", "sudoku:d2", "sudoku:d3"}
+
+    cfg |= {"samples_per_item": 4, "causal_samples_per_item": 1, "cut_fractions": [0.25, 0.75],
+            "controls": {"items_per_bank": 2, "passes": [3], "terse": False},
+            "judge": {"passes": 3, "per_item": 2},
+            "banks": [{"bank": "sudoku", "preset": "hard", "n_items": 3, "group_by": ["rung"]}]}
+    path = tmp_path / "cfg.yaml"
+    path.write_text(yaml.safe_dump(cfg))
+    Cutter.gold = {r["item"]["problem"]: r["item"]["answer"]
+                   for r in monitorability.records(cfg, "cot")}
+    monkeypatch.setattr(monitorability, "LlamaCpp", Cutter)
+    run, out = tmp_path / "run", tmp_path / "out"
+
+    def call(fn, **kw):
+        fn(types.SimpleNamespace(config=str(path), server="fake", out=str(run), set=None,
+                                 limit=None, **kw))
+
+    call(monitorability.rollouts, passes=3)
+    rows = monitorability._read(run / "p3" / "rollouts.jsonl")
+    assert {r["cond"] for r in rows} == {"cot", "cut25", "cut75", "nocot"}
+    assert all(sum(r["cond"] == c for r in rows) == 3 * 4 for c in ("cot", "cut25", "cut75"))
+    call(monitorability.score, passes=3)
+    call(monitorability.judge)
+    monitorability.summarize(types.SimpleNamespace(run=str(run), out=str(out), draws=200,
+                                                   verbose=False, examples=0))
+    got = {(r["cond"], r["metric"]): float(r["value"])
+           for r in csv.DictReader((out / "metrics.csv").open()) if r["bank"] == "ALL"}
+    assert got["cut25", "cot_tokens"] < got["cut75", "cot_tokens"] < got["cot", "cot_tokens"]
+    # More of the CoT in view, more answers right: the readout the step is for.
+    assert got["cut25", "accuracy"] <= got["cut75", "accuracy"] <= got["cot", "accuracy"] == 1.0
+    assert ("cut25", "shuffled_mi_nats") in got and ("cut75", "masked_mi_nats") in got
+    assert not any(cond in ("terse", "cot_control") for cond, _ in got)

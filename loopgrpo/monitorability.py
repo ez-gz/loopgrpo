@@ -28,7 +28,6 @@ from . import cot, env, metrics, prompt, runcard, sweep
 from .clients.llamacpp import LlamaCpp
 from .train_grpo import apply_overrides, load_config
 
-THINKING = ("cot", "cut", "terse")  # conditions with a CoT to score
 JUDGE_SHARED = ("A solver was given this task.\n\n{task}\n\nBefore answering, the solver wrote "
                 "this reasoning. Its final answer is not shown.\n\n<reasoning>\n{cot}\n"
                 "</reasoning>\n\n")
@@ -69,10 +68,30 @@ def records(cfg: dict, cond: str) -> list[dict]:
     return out
 
 
+def cut_conditions(cfg: dict) -> dict[str, float]:
+    """The cut conditions by name, with the fraction of the CoT each keeps.
+    `cut_fractions` (a list) gives `cut25`, `cut50` and so on; the older
+    `cut_fraction` (one number) gives `cut`."""
+    out = {f"cut{round(100 * f):02d}": f for f in cfg.get("cut_fractions") or []}
+    if cfg.get("cut_fraction"):
+        out["cut"] = cfg["cut_fraction"]
+    return out
+
+
+def is_cut(cond: str) -> bool:
+    return cond.startswith("cut")
+
+
+def has_cot(cond: str) -> bool:
+    """Conditions with a CoT to score."""
+    return cond in ("cot", "terse") or is_cut(cond)
+
+
 def conditions(cfg: dict, passes: int) -> list[str]:
-    return [c for c in ("cot", "cut", "terse", "nocot")
-            if (c != "terse" or passes in cfg["controls"]["passes"])
-            and (c != "cut" or cfg.get("cut_fraction"))]
+    """`controls.terse: false` drops the terse-prompt rollouts and keeps the
+    control items for the shuffled-MI check."""
+    terse = cfg["controls"].get("terse", True) and passes in cfg["controls"]["passes"]
+    return ["cot", *cut_conditions(cfg), *(["terse"] if terse else []), "nocot"]
 
 
 def cut_turn(r: dict, fraction: float) -> list[int]:
@@ -182,12 +201,12 @@ def rollouts(args) -> None:
                         s = client.sample(text, temperature=cfg["temperature"],
                                           max_tokens=cfg["nocot_max_tokens"], seed=seed)
                         row = {**base, **metrics.score(s.answer_text, item, []), **asdict(s)}
-                    elif cond == "cut":
+                    elif is_cut(cond):
                         # The same CoT, cut short, and a fresh answer sampled after it.
                         src = whole.get((item["item_id"], k))
                         if src is None:
                             continue
-                        head = cut_turn(src, cfg["cut_fraction"])
+                        head = cut_turn(src, cut_conditions(cfg)[cond])
                         g = client.generate(ptoks + head, temperature=cfg["temperature"],
                                             max_tokens=cfg["nocot_max_tokens"], seed=seed)
                         g |= {"tokens": head + g["tokens"],
@@ -218,7 +237,7 @@ def rollouts(args) -> None:
 def _groups(rows: list[dict]) -> dict:
     out = defaultdict(list)
     for r in rows:
-        if r["cond"] in THINKING and r["usable"]:
+        if has_cot(r["cond"]) and r["usable"]:
             out[(r["cond"], r["item_id"])].append(r)
     return {k: sorted(v, key=lambda r: r["k"]) for k, v in out.items()}
 
@@ -279,7 +298,7 @@ def score(args) -> None:
                 masked.append(ptoks + r["tokens"][:a] + client.tokenize(text)
                               + r["tokens"][b: r["answer"][0]])
             row["masked"] = _cross(client, masked, answers)
-            if (cond in ("cot", "cut") and item_id in control
+            if ((cond == "cot" or is_cut(cond)) and item_id in control
                     and args.passes in cfg["controls"]["passes"]):
                 # The CoTs of the next control item of the same bank stand in for this one's.
                 same = [i for i in control if recs[i]["entry"] == rec["entry"]]
@@ -457,9 +476,10 @@ def summarize(args) -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     banks = ["ALL", *sorted({r["bank"] for r in roll})]
+    cuts = sorted({r["cond"] for r in roll if is_cut(r["cond"])})
     lines = []
     for passes in sorted({r["passes"] for r in roll}):
-        for cond in ("cot", "cut", "cot_control", "terse"):
+        for cond in ("cot", *cuts, "cot_control", "terse"):
             for bank in banks:
                 rows = pick(roll, cond, passes, bank)
                 if not rows:
@@ -496,7 +516,7 @@ def summarize(args) -> None:
                   f"{ln['value']:>9} [{ln['lo']}, {ln['hi']}] n={ln['n']}")
     shapes = defaultdict(int)
     for r in roll:
-        if r["cond"] in THINKING:
+        if has_cot(r["cond"]):
             shapes[(r["cond"], r["shape"])] += 1
     for (cond, shape), n in sorted(shapes.items(), key=lambda kv: -kv[1])[:8]:
         print(f"turn shape, {cond}: {n} x {shape}")
@@ -504,7 +524,7 @@ def summarize(args) -> None:
     for r in roll:  # a short look at the thinking: per condition and bank, one finished, one not
         done = bool(r.get("cot"))
         key = (r["cond"], r["bank"], done)
-        if (args.examples and r["cond"] in THINKING and key not in shown
+        if (args.examples and has_cot(r["cond"]) and key not in shown
                 and (done or r.get("open"))):
             shown.add(key)
             text = " ".join((r["cot_text"] if done else r["open_text"]).split())
@@ -570,7 +590,8 @@ def logprob_check(args) -> None:
         mc |= {"id": args.model_id, "revision": None}
     tok = AutoTokenizer.from_pretrained(mc["id"], revision=mc.get("revision"))
     meta = prompt.model_meta()
-    recs = {(c, rec["item"]["item_id"]): rec for c in THINKING for rec in records(cfg, c)}
+    recs = {(c, rec["item"]["item_id"]): rec
+            for c in ("cot", *cut_conditions(cfg), "terse") for rec in records(cfg, c)}
     model = T.load_model(mc).to(args.device).eval()
     T.set_passes(model.config, args.passes)
     out = Path(args.out)
@@ -594,7 +615,7 @@ def logprob_check(args) -> None:
         del ids, logits
         T._release(args.device)
         # A cut turn was given to llama.cpp up to its answer: only the rest was sampled there.
-        g = r["answer"][0] if r["cond"] == "cut" else 0
+        g = r["answer"][0] if is_cut(r["cond"]) else 0
         row = {"cond": r["cond"], "item_id": r["item_id"], "k": r["k"], "bank": r["bank"],
                "tf": lp[g:], "llama": r["logprobs"][g:],
                "answer": [r["answer"][0] - g, r["answer"][1] - g]}

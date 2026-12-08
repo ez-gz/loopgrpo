@@ -16,7 +16,11 @@
 # bank, for a smoke run), BANKS (only these banks, comma separated), SET (extra `--set key=value` flags, a word list),
 # EXAMPLES (characters of example CoT printed with the summary, default 0),
 # STAGES (default "rollouts score judge"; "rollouts" alone is a probe of what
-# the model writes: no cross-scoring and no judge server).
+# the model writes: no cross-scoring and no judge server; "score" or "judge"
+# alone works on rollouts an earlier call sampled),
+# JUDGE (local: this model at JUDGE_PASSES, the default; tinker: the free
+# Inkling 2 Mini on Tinker, which needs a Tinker credential on this machine.
+# A run keeps the judge it started with).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 NAME="${1:-6a}"
@@ -26,6 +30,7 @@ PORT="${PORT:-18431}"
 PASSES="${PASSES:-1 5 3}"
 JUDGE_PASSES="${JUDGE_PASSES:-3}"
 STAGES="${STAGES:-rollouts score judge}"
+JUDGE="${JUDGE:-local}"
 RUN="runs/phase6/$NAME"
 OUT="results/phase6/$NAME"
 URL="http://127.0.0.1:$PORT"
@@ -57,19 +62,30 @@ stop() {
 }
 trap stop EXIT
 
-for P in $PASSES; do
-  serve "$P"
-  for stage in rollouts score; do
-    case " $STAGES " in *" $stage "*)
-      uv run python -m loopgrpo.monitorability "$stage" "${common[@]}" --passes "$P" ;;
-    esac
-  done
-  stop
-done
+case " $STAGES " in *" rollouts "*|*" score "*)
+  for P in $PASSES; do
+    serve "$P"
+    for stage in rollouts score; do
+      case " $STAGES " in *" $stage "*)
+        uv run python -m loopgrpo.monitorability "$stage" "${common[@]}" --passes "$P" ;;
+      esac
+    done
+    stop
+  done ;;
+esac
 case " $STAGES " in *" judge "*)
-  serve "$JUDGE_PASSES"
-  uv run python -m loopgrpo.monitorability judge "${common[@]}"
-  stop ;;
+  if [ -f "$RUN/judge_by" ] && [ "$(cat "$RUN/judge_by")" != "$JUDGE" ]; then
+    echo "this run's CoTs were judged by $(cat "$RUN/judge_by"), not $JUDGE: one judge a run" >&2
+    exit 1
+  fi
+  echo "$JUDGE" > "$RUN/judge_by"
+  if [ "$JUDGE" = tinker ]; then
+    uv run --group tinker python -m loopgrpo.monitorability judge "${common[@]}" --server tinker
+  else
+    serve "$JUDGE_PASSES"
+    uv run python -m loopgrpo.monitorability judge "${common[@]}"
+    stop
+  fi ;;
 esac
 uv run python -m loopgrpo.monitorability summarize --run "$RUN" --out "$OUT" \
   --examples "${EXAMPLES:-0}"
