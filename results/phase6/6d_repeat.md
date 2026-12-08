@@ -20,7 +20,8 @@ once more, did little twice and destroyed it twice. All three runs taken past
 **The trainer, the model and the data are not the problem.** With correctness
 as the reward and everything else the same, the compressed model is fully
 repaired in both runs (accuracy 1.00, judge coverage 3.0 and 3.5 of 4) and stays
-repaired for 200 steps. What fails is the label-free reward.
+repaired for 200 steps. What fails is the label-free reward at this learning
+rate.
 
 | Gate 6d item | Result for the masked-MI arm |
 | --- | --- |
@@ -29,6 +30,11 @@ repaired for 200 steps. What fails is the label-free reward.
 | The judge's coverage score rises, outside the 95% interval | **In 4 of 6 fifty-step seeds**, including one whose accuracy collapsed (0.36 to 0.83 at accuracy 0.14). 1 of 3 two-hundred-step runs. Coverage alone does not show a repair. |
 | The length-only and plain-MI controls do not clear the three items above | **Yes, at the end of each run.** Plain MI ends at 0.47, 0.02 and 0.00; length-only at 0.00 twice. But the 200-step plain-MI run stood at accuracy 0.78 [0.66, 0.89] and coverage 1.55 at step 25 before it collapsed, which is what a masked-MI repair looks like at step 25. |
 | The χ² estimate stays under ε (1) | **No.** Held-out χ² went above 1 in 3 of 9 masked-MI runs (1.57, 1.25, 1.03) and reached 3.85 under plain MI. |
+
+**The learning rate explains the collapses and not the seed dependence**
+(finding 7). Everything in the table is at 1e-4. At 3e-5 and 1e-5 no run collapsed in 200 steps, and one of two
+seeds at 3e-5 gave a repair that lasted: accuracy 0.58 to 0.90, judge coverage
+0.37 to 2.30. The other seed at 3e-5 did not repair the model.
 
 What this changes is in "Decisions for Griffin".
 
@@ -55,6 +61,10 @@ prompts.
 | `6d_correct_r0` | correctness only | 0 | 200 | 16 | yes |
 | `6d_length_collapsed` | length only | 0 | 10 of 50 | 8 | no |
 | `6d_length_r0` | length only | 0 | 30 | 8 | yes |
+
+Finding 7 adds four runs at lower learning rates, all masked MI for 200
+steps at 8 samples: `6d_masked_lr3e5_s1` and `_s2`, `6d_masked_lr1e5_s1` and
+`_s2`.
 
 `6d_masked_r1` was stopped by hand at step 64. Its accuracy was 0.08 at step
 50, and its lane was needed for the replications, which answer the more useful
@@ -200,9 +210,37 @@ accuracy at 0.69. The working came back into the CoT and was often wrong.
 
 ### 7. Learning rate
 
-Pending. Four runs started at 02:03 on 2026-12-08: masked MI for 200 steps at
-8 samples, learning rates 1e-5 and 3e-5, seeds 1 and 2. `6d_masked_s8` is the
-same run at 1e-4. This section is filled in when they end.
+Every run above used 1e-4. The paper uses 1e-6 on full weights; these are
+rank-32 adapters, so the two are not directly comparable, but 1e-4 was never
+checked. Four more runs: masked MI for 200 steps at 8 samples, at 3e-5 and
+1e-5, seeds 1 and 2. `6d_masked_s8` is seed 1 at 1e-4.
+
+| Learning rate | Seed | Accuracy, step 0 | Highest | Step 200 | CoT tokens at 200 | Turns that finish at 200 | Largest held-out χ² | Judge coverage, step 0 to 200 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1e-4 | 1 | 0.58 [0.41, 0.76] | 0.58 at 0 | 0.00 | 4 | 0.01 | 1.03 | 0.34 to 0.02 [0.01, 0.04] |
+| 3e-5 | 1 | 0.58 [0.41, 0.75] | 0.96 at 150 | 0.90 [0.80, 0.98] | 74 | 1.00 | 0.05 | 0.37 to 2.30 [2.00, 2.59] |
+| 3e-5 | 2 | 0.60 [0.42, 0.78] | 0.71 at 150 | 0.52 [0.34, 0.70] | 2 | 0.62 | 0.45 | 0.36 to 0.24 [0.14, 0.36] |
+| 1e-5 | 1 | 0.59 [0.41, 0.78] | 0.71 at 100 | 0.66 [0.52, 0.81] | 36 | 0.98 | 0.15 | 0.35 to 1.26 [0.95, 1.60] |
+| 1e-5 | 2 | 0.61 [0.44, 0.78] | 0.68 at 200 | 0.68 [0.54, 0.81] | 69 | 0.94 | 0.21 | 0.40 to 0.92 [0.66, 1.20] |
+
+- **No run at the lower rates collapsed.** At 1e-4 all three runs past 50
+  steps ended below their start, two of them near zero. χ² stayed under 0.5 in all four, against values over 1 at 1e-4.
+- **Seed 1 at 3e-5 is the cleanest repair of any masked-MI run.** Accuracy is
+  0.88 at step 100 and 0.90 at step 200, every turn finishes, χ² is at most
+  0.05 and judge legibility ends at 3.11. Its CoTs are short and real: `Row1:
+  _ _ _ 2 -> missing 1,3,4. Col2 … missing 1,2. intersect = 1.`
+- **Seed 2 at 3e-5 never left the compressed state.** Its CoT is 2 tokens at
+  every evaluation (the answer, written early). By step 200, 38% of turns are
+  malformed and accuracy has slipped to 0.52.
+- **At 1e-5 the model moves slowly and safely.** Both seeds end inside the
+  starting interval on accuracy (0.66 and 0.68), while the CoT grows (36 and
+  69 tokens) and judge coverage rises outside its starting interval (1.26 and
+  0.92). That may be the first part of a repair at a third of the speed. Two
+  hundred steps do not show where it ends.
+- **So the learning rate caused the collapses, and it did not cause the seed
+  dependence.** At 3e-5 one seed of two repairs the model.
+- **Two seeds a rate is thin.** Four more at 3e-5 (seeds 3 to 6) started on
+  2026-12-08 and are added below when they end.
 
 ### 8. Time and storage
 
@@ -221,15 +259,28 @@ same run at 1e-4. This section is filled in when they end.
   with exact replications of the probe (seeds 1 to 5), because the first two
   long runs changed two settings at once.
 - **`6d_masked_r1` was stopped at step 64 of 200.**
-- **Learning rate is 1e-4 throughout,** 100 times the paper's 1e-6, as in the
-  6b report. Finding 7 is the check on that.
+- **Learning rate is 1e-4 in findings 1 to 6,** 100 times the paper's 1e-6,
+  as in the 6b report. Finding 7 is the check on that, and it was not in the
+  queue Griffin approved: I added it because it is free and decides how to
+  read the rest.
 - **The gate's wording assumed one run an arm.** The result is a spread over
   seeds, so each item above is reported as a count.
 
 ## Decisions for Griffin
 
-Pending the learning-rate runs in finding 7. As it stands: the masked-MI arm
-should not go to a pod, and Gate 6d needs rewording over seeds.
+Nothing here needs money. Each row is a change to the plan or to free work.
+
+| Decision | Recommendation |
+| --- | --- |
+| Keep the masked-MI arm? | **Yes, at 3e-5 or lower, and not yet on a pod.** At 1e-4 it is unreliable and often destructive. At 3e-5 it has not collapsed and has given the one clean, lasting repair. Whether that is 1 seed in 2 or better is what seeds 3 to 6 answer. |
+| Reword Gate 6d over seeds | **Yes.** Proposed: on at least 4 of 6 seeds, accuracy ends above the starting interval and judge coverage rises with it; no seed ends below the starting interval; χ² under ε at every evaluation; the plain-MI and length-only controls do not meet the first item. |
+| Drop "masked MI as a share of answer entropy" from the gate | **Yes.** It is undefined at the start and highest in failed runs (finding 6). |
+| Fix the two trainer defects | **Yes, after seeds 3 to 6,** so the fix is not mixed into that result. Give an unfinished turn the lowest reward of its group, and put the end-of-turn token inside the trained span. Code and free runs only. |
+| Change the default learning rate in `configs/phase6d_repeat.yaml` to 3e-5 | **Yes, with the reworded gate.** The saved rationale for masked MI in that file stands; a line on the learning rate is added to it. |
+| Start any pod or Modal time for 6c and 6d | **No.** A reward that repairs the model on some seeds is not ready for paid arms at 1, 3 and 5 passes. |
+
+The compression arm (6c) is unaffected: it worked the first time and the judge
+sees it (6b report).
 
 ## Not checked
 
