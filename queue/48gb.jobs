@@ -1,0 +1,18 @@
+# Jobs for the 48 GB host. Format: job-name|command
+# Start it once on that machine (needs gh signed in with push rights, and uv):
+#   gh repo clone ez-gz/loopgrpo && cd loopgrpo && git checkout queue-48gb && scripts/setup.sh && scripts/get_model.sh && scripts/queue_runner.sh 48gb
+#
+# Memory: Q8_0 is 25.9 GiB of weights. With an 8K context the server takes about
+# 30 GiB at 1 pass and 31 GiB at 5, which leaves about 17 GiB of 48 for everything
+# else. Every job here sets LOOPGRPO_CTX=8192 (a 4,096-token turn plus its prompt
+# fits) and a 15% floor (7.2 GiB): the launch guard refuses to start below 77% to
+# 80% of memory available, and the watchdog stops the server below the floor.
+#
+# What the machine is and whether the server would start now, at 1, 3 and 5 passes.
+# Launches nothing. Seconds.
+mem_check|uname -sm; sysctl -n machdep.cpu.brand_string hw.memsize 2>/dev/null; for p in 1 3 5; do LOOPGRPO_CTX=8192 LOOPGRPO_MIN_FREE_PCT=15 LOOPGRPO_DRY_RUN=1 scripts/launch_llamacpp.sh $p 2>&1; done; true
+# Speed and memory probe on the training-mix rungs: 2 prompts (1 recheck, 1 sudoku) x 4
+# samples, thinking on, up to 4,096 tokens, at 1, 3 and 5 passes. Rollouts only: no
+# scoring, no judge. Gives tokens a second per pass count, which sizes the 6a baseline
+# on this machine. Output: results/phase6/probe48/ (metrics.csv, examples.txt).
+probe48|LOOPGRPO_CTX=8192 LOOPGRPO_MIN_FREE_PCT=15 CONFIG=configs/phase6a_mix.yaml BANKS=recheck_v2,sudoku STAGES=rollouts LIMIT=1 PASSES="1 3 5" EXAMPLES=200 SET='--set max_tokens=4096 --set samples_per_item=4' scripts/phase6a.sh probe48
