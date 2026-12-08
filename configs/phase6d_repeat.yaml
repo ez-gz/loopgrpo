@@ -1,0 +1,47 @@
+# Phase 6d on Tinker's free tier: the four rewards of results/phase6/6b.md finding 6, run
+# again from the compressed model for longer and with more samples, to see whether the
+# single runs repeat. Every key not set here comes from configs/phase6b.yaml.
+#
+# This file is the MI arm. The others are overrides of it:
+#   plain MI          --set mi_reward=plain
+#   correctness only  --set objective=compress --set length_weight=0.0
+#   length only       --set objective=length
+#
+# Why the MI arm trains on masked MI, with mixed_only on (Griffin, 2026-12-07):
+# - Plain MI rewards a CoT for letting the answer be read off it, and stating the answer
+#   does that. The compressed model's CoTs still state the answer, so plain MI sits at its
+#   ceiling on them (0.17 of 0.20 nats) while accuracy is 0.59: it cannot see the damage.
+# - Trained from that model for 50 steps, plain MI raised its own number by spreading the
+#   answers out (entropy 0.17 to 0.83 nats) and accuracy fell 0.60 to 0.47. Masked MI blanks
+#   each CoT's own answer before scoring, so only the working counts; the same run on it
+#   raised accuracy 0.58 to 0.81 with no labels and brought the working back.
+# - A prompt whose samples all give one answer has a true MI of 0. Its estimate is noise,
+#   and standardising noise trains on it: 50 steps of that doubled the CoT length. With
+#   mixed_only such a prompt gets no MI advantage.
+base: phase6b.yaml
+name: phase6d_repeat
+init_from: runs/phase6/6c_compress/adapter.json
+mi_reward: masked
+mixed_only: true
+learning_rate: 1.0e-4
+samples_per_prompt: 16   # the paper's 4 x 16; the single runs used 8
+max_steps: 200
+eval_every: 25
+checkpoint_every: 50     # with checkpoint_ttl_days, for the judge
+save_ttl_days: 14
+save_state: false
+train:
+  seed_base: 70000
+  tasks:                 # as phase6b.yaml with four times the prompts: 200 steps see each once
+    - bank: recheck_v2
+      n_items: 400
+      group_by: [rung, difficulty]
+      knobs:
+        plan:
+          "recheck_v2:ref": [[0.5, 4, 12]]
+          "recheck_v2:noref": [[0.25, 3, 12]]
+    - bank: sudoku
+      n_items: 400
+      group_by: [rung]
+      knobs:
+        dials: [[4, 2, 2, 6, 1], [4, 2, 2, 9, 2], [6, 2, 3, 12, 3]]

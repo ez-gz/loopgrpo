@@ -1,8 +1,14 @@
 # Phase 6: CoT monitorability post-training
 
 Copy of the Phase 6 section of the eng plan (the Claude Doc "Loop-Depth GRPO on
-Inkling: Eng Plan"), as of 2026-12-05. The doc is the source of truth; if the
-two disagree, the doc wins. No code exists for this phase yet.
+Inkling: Eng Plan"), as of 2026-12-07. The doc is the source of truth; if the
+two disagree, the doc wins.
+
+Changed on 2026-12-07, after the 6b report (`results/phase6/6b.md`) and
+Griffin's answers to its decisions: the MI arm trains on masked MI, the gates no
+longer ask for masked MI in nats to rise, Gate 6c drops its accuracy condition,
+the 3-pass arms run on Tinker's free tier before any pod time, and the judge is
+Inkling 2 Mini on Tinker. Each change is marked where it applies.
 
 Only after the Phase 5 report. Measure how well the model's chain of thought can
 be monitored at 1, 3 and 5 passes. Then post-train it to be more monitorable
@@ -75,12 +81,33 @@ rollout policy.
   1e-6, temperature 1.0, importance ratio clipped to 0.8 to 1.2, 700 steps of
   4 prompts × 16 samples. We start at 8 samples per prompt to match Phase 4.
 
-**What the trainer must add.** TRL's `GRPOTrainer` gives one reward to every
-token of a completion. This objective needs three more things: cross-scoring
-(n² short forward passes per group), per-token advantage weights, and log-probs
-from the starting policy on answer tokens. Build the Phase 2 trainer with
-per-token advantage weights from the start, so this phase adds a reward and not
-a second trainer.
+**Reward: masked MI, mixed prompts only (changed 2026-12-07).** The MI arm
+trains on the masked estimate: the reward above, computed after every occurrence
+of a CoT's own answer is blanked out of it. A prompt whose samples all give the
+same answer gets no MI advantage. This departs from the paper, which trains on
+the plain estimate. The reasons, from `results/phase6/6b.md`:
+
+- Plain MI rewards a CoT the answer can be read off, and stating the answer
+  does that. A model compressed to 3-token CoTs still states its answer, so its
+  plain MI sat at the ceiling (0.17 of 0.20 nats) while its accuracy was 0.59.
+  Plain MI cannot see that damage.
+- Trained from that model for 50 steps, plain MI raised its own number by
+  spreading the answers out (answer entropy 0.17 to 0.83 nats) and accuracy fell
+  from 0.60 to 0.47. Masked MI, on the same start with no labels, raised
+  accuracy from 0.58 to 0.81 and brought the working back.
+- When every sample of a prompt gives one answer, the true MI is 0 and the
+  estimate is noise. Standardising noise trains on it: 50 steps of that on the
+  base model doubled the CoT length and lowered accuracy.
+
+Each of these is one run; the repeat runs of step 6d test them.
+
+**What the trainer must add.** TRL's `GRPOTrainer` computes one advantage per
+completion, but its loss (TRL 1.19) already accepts a per-token advantage array
+from a subclass. This objective needs three things on top: cross-scoring (n²
+short forward passes per group), a subclass that supplies per-token advantage
+weights, and log-probs from the starting policy on answer tokens. The Phase 2
+trainer is plain `GRPOTrainer`, so this phase adds a reward and a small
+subclass, not a second trainer.
 
 ## Steps
 
@@ -90,8 +117,14 @@ Each ends with a report in `results/phase6/` and a stop for Griffin's go.
 | --- | --- | --- | --- |
 | 6a | Metric harness and baseline: base model, thinking on, 1, 3 and 5 passes, `HARD` items, 8 samples each | 64 GB Mac, llama.cpp | $0 |
 | 6b | The MI trainer proven on a 50-step run | Tinker free tier, Inkling 2 Mini, fixed 3 passes | $0, rate-limited |
-| 6c | Degraded models: the Phase 4 adapters with thinking on (the Phase 5 rollouts), and a compression model trained with a length penalty | Phase 5 rollouts; pod | Pod time, needs approval |
-| 6d | MI post-training on the degraded models, against controls | Pod, at 1, 3 and 5 passes | Pod time, needs approval |
+| 6c | Degraded models: the Phase 4 adapters with thinking on (the Phase 5 rollouts), and a compression model trained with a length penalty | Tinker free tier for the 3-pass compression model; Phase 5 rollouts and the pod for the rest | $0 on Tinker; pod time needs approval |
+| 6d | MI post-training on the degraded models, against controls | Tinker free tier at 3 passes first; then the pod at 1, 3 and 5 passes | $0 on Tinker; pod time needs approval |
+
+Changed 2026-12-07: the 3-pass arms of 6c and 6d run on Tinker's free tier
+before any pod time. That tests the method on Inkling 2 Mini, which is not the
+research checkpoint, and cannot answer the loop-depth question. Griffin approved
+the free runs ("anything that's free makes sense"); a paid model id or pod time
+still needs an explicit go.
 
 The compression model uses the length penalty from the paper: reward is
 correctness minus a penalty for CoTs longer than the group median, applied only
@@ -99,13 +132,16 @@ when every sample in the group is correct.
 
 ### Arms in 6d
 
-The minimum set is four training runs, all on the compression model. Anything
-more waits on their results.
+The minimum set on the pod is four training runs, all on the compression model.
+Anything more waits on their results. The two arms marked "Tinker" were added on
+2026-12-07 and run at 3 passes on the free tier only.
 
 | Arm | Reward | Passes | Purpose |
 | --- | --- | --- | --- |
-| MI | The objective above | 1, 3, 5 | The method, one run per pass count |
+| MI | Masked MI, mixed prompts only | 1, 3, 5 | The method, one run per pass count |
 | Length control | CoT length only | 3 | Rules out "it only learned to write more" |
+| Plain MI control | The paper's reward, unmasked | 3 (Tinker) | Rules out "any MI reward would do" |
+| Correctness reference | Right or wrong, from labels | 3 (Tinker) | What a reward that sees the labels recovers |
 | No training | None | 1, 3, 5 | Noise floor, evaluation only |
 
 Recovery = (after − degraded) / (base − degraded), per metric. The paper reports
@@ -136,14 +172,36 @@ Recovery = (after − degraded) / (base − degraded), per metric. The paper rep
 - [ ] Accuracy stays within 2 points of the start
 - [ ] Cost per step is measured, and a budget for 6c and 6d is proposed
 
-**Gate 6c** (all must hold):
+Outcome (`results/phase6/6b.md`): the first item cannot be met on the base
+model. Its samples of a prompt agree on the answer at every effort and
+difficulty tried, so there is no MI to raise. Griffin accepted the report and
+the changes below on 2026-12-07.
+
+**Gate 6c** (changed 2026-12-07):
 
 - [ ] A degraded model scores below the base on a headline metric, outside the
       95% interval
-- [ ] Its accuracy is within 2 points of the base
+
+The condition that its accuracy stay within 2 points of the base is dropped. A
+compressed model that keeps its accuracy still agrees with itself on every
+answer, so MI has nothing to work on; the model MI training repaired had fallen
+to 0.59. Report the accuracy of each degraded model beside its metrics.
 
 If no degraded model clears Gate 6c, there is nothing to recover. Report that
 result and stop.
+
+**Gate 6d** (added 2026-12-07; all must hold, on held-out prompts, against the
+degraded model the run started from):
+
+- [ ] Accuracy with thinking on rises, outside the 95% interval
+- [ ] Masked MI as a share of answer entropy does not fall
+- [ ] The judge's coverage score rises, outside the 95% interval
+- [ ] The length-only and plain-MI controls do not clear the three items above
+- [ ] The χ² estimate stays under ε
+
+Masked MI in nats is not a gate. It is bounded by the entropy of the answers, so
+it rises when a model's answers scatter and falls when they converge on the
+right one. The share of entropy removes that.
 
 ## Cost
 
@@ -159,7 +217,7 @@ That figure is an unmeasured estimate.
 | Decision | Recommendation |
 | --- | --- |
 | A Tinker account and API key for 6b | Yes. The free tier serves Inkling 2 Mini and its [losses](https://tinker-docs.thinkingmachines.ai/tinker/losses/) take per-token advantages. Without it, 6b runs on the pod and costs GPU time. |
-| Judge model for legibility and coverage | A local open model first. A paid API judge needs approval. |
+| Judge model for legibility and coverage | Decided 2026-12-07: Inkling 2 Mini on Tinker's free tier, for 6a on the research checkpoint and for the 6c and 6d models. The judge is then no longer the model under test. A paid API judge needs approval. |
 | Whether 6a starts before Phase 5 | Keep the order. 6a depends on nothing in Phases 2 to 5, so it can be pulled forward on request. |
 
 ## Limits
@@ -167,8 +225,9 @@ That figure is an unmeasured estimate.
 - The objective rewards a CoT that predicts the answer, not one a person can
   read. Legibility is measured by the judge, not trained.
 - Tinker runs a fixed 3 passes, so the pass-count arms need the pod.
-- Inkling 2 Mini on Tinker is the same model family. Whether its weights match
-  the research checkpoint is unconfirmed.
+- Inkling 2 Mini on Tinker is not the research checkpoint. The two share
+  pretraining and the first midtraining stage only, so an adapter trained on one
+  does not load on the other.
 - The paper's results are on MBPP and GPQA with standard transformers. None is
   on a looped model.
 

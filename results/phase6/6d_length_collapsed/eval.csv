@@ -1,0 +1,3 @@
+step,whole_accuracy,whole_usable,whole_hit_limit,whole_cot_tokens,n_turns,usable,accuracy,hit_limit,cot_tokens,states_answer,answer_entropy,mi,mi_per_token,chi2,cot_drift,sampled_tokens,sample_s,score_s,masked_mi,mi_ci_lo,mi_ci_hi,masked_mi_ci_lo,masked_mi_ci_hi,accuracy_ci_lo,accuracy_ci_hi,usable_ci_lo,usable_ci_hi,whole_accuracy_ci_lo,whole_accuracy_ci_hi
+0,0.60417,1.0,0.0,3.35938,192,1.0,0.60417,0.0,3.35938,0.99479,0.16862,0.15009,0.03712,0.0,0.0,2835,24.53271,48.02651,0.02508,0.06783,0.24482,-0.13996,0.1535,0.42708,0.77604,1.0,1.0,0.42708,0.77604
+10,0.0,0.0,1.0,nan,192,0.0,0.0,1.0,nan,nan,nan,nan,nan,nan,nan,786432,77.07528,6e-05,nan,nan,nan,nan,nan,0.0,0.0,0.0,0.0,0.0,0.0

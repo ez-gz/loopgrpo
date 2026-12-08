@@ -1,0 +1,74 @@
+# Phase 6b: the MI trainer proven on a 50-step run (docs/phase6-cot-monitorability.md).
+# Tinker's free Inkling 2 Mini: three passes, LoRA, $0, rate-limited.
+# Objective and constants: Anwar et al., arXiv 2610.29734 v2 (loopgrpo/mi_objective.py).
+name: phase6b
+seed: 0
+model: thinkingmachines/Inkling-2-Mini:peft:65536:free
+lora_rank: 32            # the paper's Tinker runs
+# The prompt, as in Phase 6a (configs/phase6a_mix.yaml).
+reasoning_effort: high
+style: cot
+shots: 0
+temperature: 1.0
+max_tokens: 4096         # the whole turn; a turn still thinking at the limit is not trained on
+answer_max_tokens: 16    # answer tokens scored for the MI reward and the constraint
+samples_per_prompt: 8
+prompts_per_step: 4      # the paper: 4 prompts x 16 samples
+max_steps: 50
+eval_every: 10           # held-out prompts, before the step with this number and at the end
+learning_rate: 5.0e-5    # Tinker's guidance for RL is 0.1 to 0.4 of its SFT rate (about 4e-4)
+alpha: 0.75              # lower-tail level of the MI reward
+mi_reward: plain         # masked: train on the estimate with each CoT's own answer blanked out
+mixed_only: false        # true: no MI advantage in a group whose turns all give one answer
+epsilon: 1.0             # chi-squared budget per answer (the paper: 1, or 0.4 on Tinker)
+beta_init: 0.05
+ratio_clip: 1.0          # nats a token on the log-ratio to the starting policy (my choice)
+# mi: the objective above. compress: correctness minus length_weight x how far a CoT runs
+# past its group's median, when the whole group is right (the degraded model of step 6c).
+# length: CoT length alone (the control of step 6d).
+objective: mi
+length_weight: 1.0
+init_from: null          # an adapter.json of an earlier run: start from it, and hold to it
+# Train on cut turns (0 = off, the plan's whole-CoT objective): keep this fraction of each
+# sampled CoT, close the thinking block and sample a fresh answer of up to
+# cut_answer_tokens. See loopgrpo/train_mi.py for why.
+cut_fraction: 0.0
+cut_answer_tokens: 32
+# Tinker's free storage ends at 100 GB and a session that reaches it is stopped: sampler
+# weights are 1.4 GB a save, the training state another 4.1 GB.
+checkpoint_ttl_days: 0   # above 0: also save sampler weights during the run, for this long
+checkpoint_every: 0      # steps between those saves, a multiple of eval_every (0: every evaluation)
+save_ttl_days: 30        # keep the final adapter on Tinker this long (0: do not save)
+save_state: true         # with the final adapter, the training state a later run starts from
+train:
+  seed_base: 70000       # Phase 6a measures on seeds from 60000, GRPO trains from 10000
+  tasks:
+    - bank: recheck_v2
+      n_items: 100
+      group_by: [rung, difficulty]
+      knobs:
+        plan:
+          "recheck_v2:ref": [[0.5, 4, 12]]
+          "recheck_v2:noref": [[0.25, 3, 12]]
+    # dials are [size, box rows, box cols, blanks, difficulty]: rungs d1 to d3, whose
+    # thinking ends inside the token limit (d4 and up run to 3,000-12,000 tokens).
+    - bank: sudoku
+      n_items: 100
+      group_by: [rung]
+      knobs:
+        dials: [[4, 2, 2, 6, 1], [4, 2, 2, 9, 2], [6, 2, 3, 12, 3]]
+heldout:
+  seed_base: 80000
+  tasks:
+    - bank: recheck_v2
+      n_items: 12
+      group_by: [rung, difficulty]
+      knobs:
+        plan:
+          "recheck_v2:ref": [[0.5, 4, 12]]
+          "recheck_v2:noref": [[0.25, 3, 12]]
+    - bank: sudoku
+      n_items: 12
+      group_by: [rung]
+      knobs:
+        dials: [[4, 2, 2, 6, 1], [4, 2, 2, 9, 2], [6, 2, 3, 12, 3]]
