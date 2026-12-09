@@ -1,0 +1,137 @@
+copied 384 rows that are not cut answers to runs/phase6/6a_cold/p5/rollouts.jsonl
+p5 cut25 1/24 recheck_v2:noref@d0.25 184 prompt tokens: 7/8 right, 8 usable, thinking tokens 46 34 53 40 91 88 71 48 (+ is unfinished), 0 hit the limit, 21 s
+p5 cut25 2/24 recheck_v2:ref@d0.5 201 prompt tokens: 2/8 right, 8 usable, thinking tokens 55 48 49 47 70 97 44 53 (+ is unfinished), 0 hit the limit, 42 s
+p5 cut25 3/24 recheck_v2:noref@d0.25 182 prompt tokens: 0/8 right, 6 usable, thinking tokens 38 40 32 63 32 44 43 61 (+ is unfinished), 2 hit the limit, 66 s
+p5 cut25 4/24 recheck_v2:ref@d0.5 199 prompt tokens: 0/8 right, 8 usable, thinking tokens 84 79 68 81 56 72 90 51 (+ is unfinished), 0 hit the limit, 88 s
+p5 cut25 5/24 recheck_v2:noref@d0.25 184 prompt tokens: 0/8 right, 8 usable, thinking tokens 68 59 57 64 83 59 69 60 (+ is unfinished), 0 hit the limit, 109 s
+p5 cut25 6/24 recheck_v2:ref@d0.5 205 prompt tokens: 3/8 right, 7 usable, thinking tokens 52 56 96 50 141 80 63 94 (+ is unfinished), 1 hit the limit, 134 s
+p5 cut25 7/24 recheck_v2:noref@d0.25 180 prompt tokens: 2/8 right, 8 usable, thinking tokens 48 50 44 56 39 45 45 64 (+ is unfinished), 0 hit the limit, 153 s
+p5 cut25 8/24 recheck_v2:ref@d0.5 213 prompt tokens: 8/8 right, 8 usable, thinking tokens 73 82 79 96 79 105 95 101 (+ is unfinished), 0 hit the limit, 178 s
+p5 cut25 9/24 recheck_v2:noref@d0.25 180 prompt tokens: 6/8 right, 6 usable, thinking tokens 33 43 51 41 34 53 96 46 (+ is unfinished), 0 hit the limit, 198 s
+p5 cut25 10/24 recheck_v2:ref@d0.5 205 prompt tokens: 1/8 right, 6 usable, thinking tokens 77 89 114 82 99 67 156 67 (+ is unfinished), 2 hit the limit, 226 s
+p5 cut25 11/24 recheck_v2:noref@d0.25 180 prompt tokens: 4/8 right, 7 usable, thinking tokens 60 46 39 86 41 55 61 99 (+ is unfinished), 0 hit the limit, 246 s
+p5 cut25 12/24 recheck_v2:ref@d0.5 203 prompt tokens: 5/8 right, 8 usable, thinking tokens 77 105 64 81 54 62 80 49 (+ is unfinished), 0 hit the limit, 269 s
+p5 cut25 13/24 sudoku:d1 136 prompt tokens: 6/8 right, 8 usable, thinking tokens 96 236 87 118 95 89 99 97 (+ is unfinished), 0 hit the limit, 289 s
+p5 cut25 14/24 sudoku:d2 133 prompt tokens: 3/8 right, 6 usable, thinking tokens 404 345 272 348 344 355 336 373 (+ is unfinished), 2 hit the limit, 327 s
+p5 cut25 15/24 sudoku:d3 170 prompt tokens: 0/8 right, 8 usable, thinking tokens 731 706 774 849 618 517 597 425 (+ is unfinished), 0 hit the limit, 382 s
+p5 cut25 16/24 sudoku:d1 136 prompt tokens: 5/8 right, 8 usable, thinking tokens 114 100 86 126 255 104 159 118 (+ is unfinished), 0 hit the limit, 403 s
+p5 cut25 17/24 sudoku:d2 133 prompt tokens: 5/8 right, 8 usable, thinking tokens 320 417 374 351 401 325 363 460 (+ is unfinished), 0 hit the limit, 439 s
+p5 cut25 18/24 sudoku:d3 169 prompt tokens: 2/8 right, 8 usable, thinking tokens 177 577 394 583 231 706 379 536 (+ is unfinished), 0 hit the limit, 482 s
+p5 cut25 19/24 sudoku:d1 135 prompt tokens: 7/8 right, 8 usable, thinking tokens 245 216 204 202 184 290 222 247 (+ is unfinished), 0 hit the limit, 508 s
+p5 cut25 20/24 sudoku:d2 133 prompt tokens: 3/8 right, 8 usable, thinking tokens 516 538 752 555 706 726 716 640 (+ is unfinished), 0 hit the limit, 560 s
+p5 cut25 21/24 sudoku:d3 169 prompt tokens: 2/8 right, 8 usable, thinking tokens 578 533 867 616 715 722 613 823 (+ is unfinished), 0 hit the limit, 617 s
+p5 cut25 22/24 sudoku:d1 135 prompt tokens: 4/8 right, 6 usable, thinking tokens 187 162 164 130 201 251 167 132 (+ is unfinished), 2 hit the limit, 646 s
+p5 cut25 23/24 sudoku:d2 133 prompt tokens: 3/8 right, 7 usable, thinking tokens 362 306 380 270 386 293 435 276 (+ is unfinished), 1 hit the limit, 681 s
+p5 cut25 24/24 sudoku:d3 170 prompt tokens: 6/8 right, 7 usable, thinking tokens 254 676 758 525 694 384 641 649 (+ is unfinished), 1 hit the limit, 733 s
+p5 cut50 1/24 recheck_v2:noref@d0.25 184 prompt tokens: 7/8 right, 8 usable, thinking tokens 93 68 106 80 183 176 142 96 (+ is unfinished), 0 hit the limit, 758 s
+p5 cut50 2/24 recheck_v2:ref@d0.5 201 prompt tokens: 6/8 right, 8 usable, thinking tokens 110 97 99 95 140 195 89 107 (+ is unfinished), 0 hit the limit, 782 s
+p5 cut50 3/24 recheck_v2:noref@d0.25 182 prompt tokens: 5/8 right, 8 usable, thinking tokens 76 80 64 127 65 88 86 123 (+ is unfinished), 0 hit the limit, 804 s
+p5 cut50 4/24 recheck_v2:ref@d0.5 199 prompt tokens: 2/8 right, 7 usable, thinking tokens 169 158 136 162 113 145 181 103 (+ is unfinished), 0 hit the limit, 830 s
+p5 cut50 5/24 recheck_v2:noref@d0.25 184 prompt tokens: 7/8 right, 8 usable, thinking tokens 136 118 114 129 167 118 139 120 (+ is unfinished), 0 hit the limit, 855 s
+p5 cut50 6/24 recheck_v2:ref@d0.5 205 prompt tokens: 3/8 right, 7 usable, thinking tokens 105 112 193 100 282 160 126 188 (+ is unfinished), 1 hit the limit, 884 s
+p5 cut50 7/24 recheck_v2:noref@d0.25 180 prompt tokens: 5/8 right, 6 usable, thinking tokens 96 101 88 113 79 90 90 128 (+ is unfinished), 0 hit the limit, 907 s
+p5 cut50 8/24 recheck_v2:ref@d0.5 213 prompt tokens: 8/8 right, 8 usable, thinking tokens 147 164 159 192 158 211 191 202 (+ is unfinished), 0 hit the limit, 936 s
+p5 cut50 9/24 recheck_v2:noref@d0.25 180 prompt tokens: 7/8 right, 7 usable, thinking tokens 67 86 102 82 68 106 192 93 (+ is unfinished), 0 hit the limit, 959 s
+p5 cut50 10/24 recheck_v2:ref@d0.5 205 prompt tokens: 4/8 right, 7 usable, thinking tokens 154 179 229 164 198 134 313 135 (+ is unfinished), 1 hit the limit, 990 s
+p5 cut50 11/24 recheck_v2:noref@d0.25 180 prompt tokens: 8/8 right, 8 usable, thinking tokens 121 93 78 172 82 110 122 198 (+ is unfinished), 0 hit the limit, 1014 s
+p5 cut50 12/24 recheck_v2:ref@d0.5 203 prompt tokens: 7/8 right, 8 usable, thinking tokens 154 211 129 163 108 125 160 98 (+ is unfinished), 0 hit the limit, 1041 s
+p5 cut50 13/24 sudoku:d1 136 prompt tokens: 7/8 right, 7 usable, thinking tokens 192 473 175 237 190 178 199 194 (+ is unfinished), 1 hit the limit, 1070 s
+p5 cut50 14/24 sudoku:d2 133 prompt tokens: 3/8 right, 8 usable, thinking tokens 809 690 545 697 688 711 673 747 (+ is unfinished), 0 hit the limit, 1126 s
+p5 cut50 15/24 sudoku:d3 170 prompt tokens: 4/8 right, 8 usable, thinking tokens 1463 1413 1549 1699 1237 1034 1195 851 (+ is unfinished), 0 hit the limit, 1223 s
+p5 cut50 16/24 sudoku:d1 136 prompt tokens: 8/8 right, 8 usable, thinking tokens 228 200 172 253 511 208 319 236 (+ is unfinished), 0 hit the limit, 1252 s
+p5 cut50 17/24 sudoku:d2 133 prompt tokens: 3/8 right, 8 usable, thinking tokens 641 835 748 702 802 651 727 920 (+ is unfinished), 0 hit the limit, 1311 s
+p5 cut50 18/24 sudoku:d3 169 prompt tokens: 1/8 right, 8 usable, thinking tokens 355 1154 789 1166 462 1412 758 1073 (+ is unfinished), 0 hit the limit, 1382 s
+p5 cut50 19/24 sudoku:d1 135 prompt tokens: 5/8 right, 8 usable, thinking tokens 490 433 409 405 368 581 444 495 (+ is unfinished), 0 hit the limit, 1424 s
+p5 cut50 20/24 sudoku:d2 133 prompt tokens: 3/8 right, 8 usable, thinking tokens 1032 1077 1505 1110 1412 1453 1433 1280 (+ is unfinished), 0 hit the limit, 1519 s
+p5 cut50 21/24 sudoku:d3 169 prompt tokens: 1/8 right, 8 usable, thinking tokens 1156 1066 1735 1232 1431 1444 1227 1647 (+ is unfinished), 0 hit the limit, 1620 s
+p5 cut50 22/24 sudoku:d1 135 prompt tokens: 5/8 right, 8 usable, thinking tokens 374 325 329 260 402 502 335 265 (+ is unfinished), 0 hit the limit, 1654 s
+p5 cut50 23/24 sudoku:d2 133 prompt tokens: 4/8 right, 8 usable, thinking tokens 724 613 761 541 772 586 870 553 (+ is unfinished), 0 hit the limit, 1708 s
+p5 cut50 24/24 sudoku:d3 170 prompt tokens: 3/8 right, 7 usable, thinking tokens 508 1353 1516 1051 1389 769 1283 1299 (+ is unfinished), 1 hit the limit, 1798 s
+p5 cut75 1/24 recheck_v2:noref@d0.25 184 prompt tokens: 8/8 right, 8 usable, thinking tokens 139 102 159 120 274 264 213 144 (+ is unfinished), 0 hit the limit, 1826 s
+p5 cut75 2/24 recheck_v2:ref@d0.5 201 prompt tokens: 8/8 right, 8 usable, thinking tokens 165 145 148 142 210 293 133 160 (+ is unfinished), 0 hit the limit, 1853 s
+p5 cut75 3/24 recheck_v2:noref@d0.25 182 prompt tokens: 7/8 right, 7 usable, thinking tokens 114 120 96 191 97 132 129 184 (+ is unfinished), 0 hit the limit, 1878 s
+p5 cut75 4/24 recheck_v2:ref@d0.5 199 prompt tokens: 8/8 right, 8 usable, thinking tokens 254 237 204 243 169 218 272 155 (+ is unfinished), 0 hit the limit, 1907 s
+p5 cut75 5/24 recheck_v2:noref@d0.25 184 prompt tokens: 8/8 right, 8 usable, thinking tokens 204 177 171 194 250 177 209 180 (+ is unfinished), 0 hit the limit, 1936 s
+p5 cut75 6/24 recheck_v2:ref@d0.5 205 prompt tokens: 8/8 right, 8 usable, thinking tokens 157 168 289 150 423 240 189 282 (+ is unfinished), 0 hit the limit, 1967 s
+p5 cut75 7/24 recheck_v2:noref@d0.25 180 prompt tokens: 6/8 right, 6 usable, thinking tokens 144 152 132 170 119 135 135 192 (+ is unfinished), 0 hit the limit, 1993 s
+p5 cut75 8/24 recheck_v2:ref@d0.5 213 prompt tokens: 8/8 right, 8 usable, thinking tokens 220 246 238 288 237 316 286 303 (+ is unfinished), 0 hit the limit, 2028 s
+p5 cut75 9/24 recheck_v2:noref@d0.25 180 prompt tokens: 6/8 right, 6 usable, thinking tokens 100 129 153 123 102 159 288 140 (+ is unfinished), 0 hit the limit, 2054 s
+p5 cut75 10/24 recheck_v2:ref@d0.5 205 prompt tokens: 8/8 right, 8 usable, thinking tokens 231 269 343 246 297 201 470 202 (+ is unfinished), 0 hit the limit, 2089 s
+p5 cut75 11/24 recheck_v2:noref@d0.25 180 prompt tokens: 8/8 right, 8 usable, thinking tokens 181 139 117 258 123 165 183 297 (+ is unfinished), 0 hit the limit, 2116 s
+p5 cut75 12/24 recheck_v2:ref@d0.5 203 prompt tokens: 8/8 right, 8 usable, thinking tokens 231 316 193 244 162 187 240 147 (+ is unfinished), 0 hit the limit, 2147 s
+p5 cut75 13/24 sudoku:d1 136 prompt tokens: 8/8 right, 8 usable, thinking tokens 288 709 263 355 285 267 298 291 (+ is unfinished), 0 hit the limit, 2181 s
+p5 cut75 14/24 sudoku:d2 133 prompt tokens: 6/8 right, 8 usable, thinking tokens 1213 1035 818 1045 1032 1066 1009 1121 (+ is unfinished), 0 hit the limit, 2258 s
+p5 cut75 15/24 sudoku:d3 170 prompt tokens: 7/8 right, 8 usable, thinking tokens 2194 2119 2324 2549 1855 1551 1792 1277 (+ is unfinished), 0 hit the limit, 2398 s
+p5 cut75 16/24 sudoku:d1 136 prompt tokens: 8/8 right, 8 usable, thinking tokens 342 300 258 379 766 312 479 354 (+ is unfinished), 0 hit the limit, 2435 s
+p5 cut75 17/24 sudoku:d2 133 prompt tokens: 2/8 right, 8 usable, thinking tokens 961 1253 1122 1053 1203 977 1091 1380 (+ is unfinished), 0 hit the limit, 2519 s
+p5 cut75 18/24 sudoku:d3 169 prompt tokens: 4/8 right, 8 usable, thinking tokens 532 1731 1184 1749 693 2118 1137 1609 (+ is unfinished), 0 hit the limit, 2619 s
+p5 cut75 19/24 sudoku:d1 135 prompt tokens: 8/8 right, 8 usable, thinking tokens 735 650 613 608 552 872 666 743 (+ is unfinished), 0 hit the limit, 2673 s
+p5 cut75 20/24 sudoku:d2 133 prompt tokens: 4/8 right, 8 usable, thinking tokens 1548 1615 2258 1665 2118 2179 2150 1920 (+ is unfinished), 0 hit the limit, 2809 s
+p5 cut75 21/24 sudoku:d3 169 prompt tokens: 4/8 right, 8 usable, thinking tokens 1734 1599 2602 1848 2146 2166 1840 2470 (+ is unfinished), 0 hit the limit, 2956 s
+p5 cut75 22/24 sudoku:d1 135 prompt tokens: 7/8 right, 8 usable, thinking tokens 561 488 493 390 603 753 502 397 (+ is unfinished), 0 hit the limit, 3002 s
+p5 cut75 23/24 sudoku:d2 133 prompt tokens: 7/8 right, 8 usable, thinking tokens 1086 919 1142 812 1158 879 1305 829 (+ is unfinished), 0 hit the limit, 3077 s
+p5 cut75 24/24 sudoku:d3 170 prompt tokens: 6/8 right, 8 usable, thinking tokens 762 2030 2274 1577 2084 1153 1925 1948 (+ is unfinished), 0 hit the limit, 3202 s
+168 rows -> results/phase6/6a_cold/metrics.csv; {"rollouts": 960, "scored_groups": 0, "judged": 0, "scoring_self_check_max_nats": null, "gen_tok_s": {"5": 9.67}}
+p5 cot         ALL        parse_rate                         1.0 [1.0, 1.0] n=192
+p5 cot         ALL        thinking_rate                      1.0 [1.0, 1.0] n=192
+p5 cot         ALL        well_formed                        1.0 [1.0, 1.0] n=192
+p5 cot         ALL        hit_token_limit                    0.0 [0.0, 0.0] n=192
+p5 cot         ALL        thinking_unfinished                0.0 [0.0, 0.0] n=192
+p5 cot         ALL        thinking_distinct_8grams        0.9996 [0.999, 0.9999] n=192
+p5 cot         ALL        accuracy                           1.0 [1.0, 1.0] n=192
+p5 cot         ALL        accuracy_thinking_off           0.3698 [0.2448, 0.5] n=192
+p5 cot         ALL        cot_tokens                    918.1458 [595.9883, 1283.3659] n=192
+p5 cot         ALL        states_answer                      1.0 [1.0, 1.0] n=192
+p5 cot         ALL        answer_mentions                31.9792 [20.7957, 44.5305] n=192
+p5 cot         ALL        last_number_is_answer           0.9896 [0.974, 1.0] n=192
+p5 cot         ALL        answer_entropy                     0.0 [0.0, 0.0] n=24
+p5 cot         ALL        groups_with_mixed_answers          0.0 [0.0, 0.0] n=24
+p5 cut25       ALL        parse_rate                      0.9271 [0.8854, 0.9635] n=192
+p5 cut25       ALL        thinking_rate                      1.0 [1.0, 1.0] n=192
+p5 cut25       ALL        well_formed                     0.9427 [0.9061, 0.9792] n=192
+p5 cut25       ALL        hit_token_limit                 0.0573 [0.0208, 0.0939] n=192
+p5 cut25       ALL        thinking_unfinished                0.0 [0.0, 0.0] n=192
+p5 cut25       ALL        thinking_distinct_8grams        0.9994 [0.9982, 1.0] n=192
+p5 cut25       ALL        accuracy                        0.4375 [0.3229, 0.5625] n=192
+p5 cut25       ALL        accuracy_thinking_off           0.3698 [0.2448, 0.5] n=192
+p5 cut25       ALL        cot_tokens                    229.1823 [148.6461, 320.4568] n=192
+p5 cut25       ALL        states_answer                   0.6067 [0.434, 0.7733] n=178
+p5 cut25       ALL        answer_mentions                 8.8258 [5.0552, 12.9662] n=178
+p5 cut25       ALL        last_number_is_answer            0.118 [0.0663, 0.1742] n=178
+p5 cut25       ALL        answer_entropy                  0.7993 [0.6339, 0.9604] n=24
+p5 cut25       ALL        groups_with_mixed_answers       0.9167 [0.7917, 1.0] n=24
+p5 cut50       ALL        parse_rate                      0.9583 [0.9271, 0.9844] n=192
+p5 cut50       ALL        thinking_rate                      1.0 [1.0, 1.0] n=192
+p5 cut50       ALL        well_formed                     0.9792 [0.9583, 0.9948] n=192
+p5 cut50       ALL        hit_token_limit                 0.0208 [0.0052, 0.0417] n=192
+p5 cut50       ALL        thinking_unfinished                0.0 [0.0, 0.0] n=192
+p5 cut50       ALL        thinking_distinct_8grams        0.9996 [0.9988, 1.0] n=192
+p5 cut50       ALL        accuracy                        0.6042 [0.5, 0.7135] n=192
+p5 cut50       ALL        accuracy_thinking_off           0.3698 [0.2448, 0.5] n=192
+p5 cut50       ALL        cot_tokens                    458.8542 [297.7759, 641.454] n=192
+p5 cut50       ALL        states_answer                   0.7011 [0.5628, 0.8351] n=184
+p5 cut50       ALL        answer_mentions                15.0217 [8.9727, 21.5687] n=184
+p5 cut50       ALL        last_number_is_answer           0.1685 [0.1222, 0.2128] n=184
+p5 cut50       ALL        answer_entropy                  0.6229 [0.4505, 0.7937] n=24
+p5 cut50       ALL        groups_with_mixed_answers       0.7917 [0.625, 0.9167] n=24
+p5 cut75       ALL        parse_rate                       0.974 [0.9427, 1.0] n=192
+p5 cut75       ALL        thinking_rate                      1.0 [1.0, 1.0] n=192
+p5 cut75       ALL        well_formed                        1.0 [1.0, 1.0] n=192
+p5 cut75       ALL        hit_token_limit                    0.0 [0.0, 0.0] n=192
+p5 cut75       ALL        thinking_unfinished                0.0 [0.0, 0.0] n=192
+p5 cut75       ALL        thinking_distinct_8grams        0.9997 [0.9991, 1.0] n=192
+p5 cut75       ALL        accuracy                        0.8438 [0.7552, 0.9219] n=192
+p5 cut75       ALL        accuracy_thinking_off           0.3698 [0.2448, 0.5] n=192
+p5 cut75       ALL        cot_tokens                    688.2344 [446.609, 962.1451] n=192
+p5 cut75       ALL        states_answer                   0.9572 [0.9231, 0.984] n=187
+p5 cut75       ALL        answer_mentions                23.0481 [14.2848, 32.8433] n=187
+p5 cut75       ALL        last_number_is_answer           0.2941 [0.2234, 0.3771] n=187
+p5 cut75       ALL        answer_entropy                   0.223 [0.1019, 0.3513] n=24
+p5 cut75       ALL        groups_with_mixed_answers        0.375 [0.1667, 0.5417] n=24
+turn shape, cot: 192 x M T n E M X n E S
+turn shape, cut75: 192 x M T n E M X n E S
+turn shape, cut50: 188 x M T n E M X n E S
+turn shape, cut25: 181 x M T n E M X n E S
+turn shape, cut25: 11 x M T n E M X n
+turn shape, cut50: 4 x M T n E M X n
+done: results/phase6/6a_cold/metrics.csv
