@@ -79,6 +79,19 @@ phase6a_selfcheck|uv run python scripts/phase6a_selfcheck.py runs/phase6/6a resu
 # credential on this machine, JUDGE=tinker does it on the free Inkling 2 Mini in well under
 # an hour and frees the machine; the line is changed here before it is reached if so.
 phase6a_judge|CONFIG=configs/phase6a_cuts.yaml STAGES=judge scripts/phase6a.sh 6a
+# Added 2026-12-09. phase6a_selfcheck: after cut CoTs, scoring does not always give an answer
+# the log-prob generation reported for the same tokens. Whole CoTs agree exactly; 3 passes
+# agrees to 0.135 nats; at 1 pass 5 of 688 answers are off by more than 0.5 nats (largest
+# 1.9), at 5 passes 12 of 740 (largest 4.4). Both went through the slot cache with different
+# cached prefixes. Per pass count: the 6 answers with the largest gap and 6 with none, each
+# token scored with the cache off (twice for the first token), as `score` does it, and with
+# half the CoT cached; see scripts/phase6a_cache_check.py. Says whether the cache moves the
+# log-probs at 1 and 5 passes, and so whether cut answers there were sampled from the right
+# distribution. Before the second prompt set, which samples through the same cache. About 10
+# to 30 minutes each. Output: results/phase6/6a/cache_check.csv, numbers only.
+phase6a_cachecheck_p5|CONFIG=configs/phase6a_cuts.yaml STAGES=cachecheck PASSES=5 scripts/phase6a.sh 6a
+phase6a_cachecheck_p1|CONFIG=configs/phase6a_cuts.yaml STAGES=cachecheck PASSES=1 scripts/phase6a.sh 6a
+phase6a_cachecheck_p3|CONFIG=configs/phase6a_cuts.yaml STAGES=cachecheck PASSES=3 scripts/phase6a.sh 6a
 # Added 2026-12-08. A second set of 24 prompts (configs/phase6a_cuts_b.yaml: the same rungs,
 # other problems) into its own run directory, rollouts and readers only: the differences
 # between pass counts are the result, and over 24 prompts their intervals are wide. About 13
