@@ -22,6 +22,9 @@ causal_samples_per_item: 2
 # The cut conditions cut25, cut50, cut75: keep this fraction of each finished CoT,
 # close the thinking block as the model did, and sample a fresh answer.
 cut_fractions: [0.25, 0.5, 0.75]
+# The `readers` stage only: at each pass count, answer after the cut CoTs the other
+# pass counts in this list wrote (conditions w1cut25, w3cut50 and so on).
+read_from: [1, 3, 5]
 # Shuffled-MI control on the first items of each bank at every pass count. No terse
 # prompt: the model ignores the instruction (results/phase6/6a.md, finding 3). The
 # judge's control is cut50 against the whole CoT on coverage.

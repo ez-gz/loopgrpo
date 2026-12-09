@@ -1,4 +1,5 @@
 import csv
+import json
 import math
 import types
 from pathlib import Path
@@ -402,3 +403,62 @@ def test_several_cut_fractions_and_no_terse_control(tmp_path, monkeypatch):
     assert got["cut25", "accuracy"] <= got["cut75", "accuracy"] <= got["cot", "accuracy"] == 1.0
     assert ("cut25", "shuffled_mi_nats") in got and ("cut75", "masked_mi_nats") in got
     assert not any(cond in ("terse", "cot_control") for cond, _ in got)
+
+
+def test_a_cot_written_at_one_pass_count_is_read_at_another(tmp_path, monkeypatch):
+    """The `readers` stage: this pass count's answer after another's cut CoT."""
+    cfg = yaml.safe_load(Path("configs/phase6a_cuts.yaml").read_text())
+    assert cfg["read_from"] == [1, 3, 5]
+    assert monitorability.is_reader("w3cut50") and not monitorability.is_reader("cut50")
+    assert not monitorability.has_cot("w3cut50")  # another pass count's CoT: not scored here
+    cfg |= {"samples_per_item": 4, "cut_fractions": [0.25, 0.75], "read_from": [1, 3],
+            "controls": {"items_per_bank": 2, "passes": [3], "terse": False},
+            "banks": [{"bank": "sudoku", "preset": "hard", "n_items": 3, "group_by": ["rung"]}]}
+    path = tmp_path / "cfg.yaml"
+    path.write_text(yaml.safe_dump(cfg))
+    Cutter.gold = {r["item"]["problem"]: r["item"]["answer"]
+                   for r in monitorability.records(cfg, "cot")}
+    monkeypatch.setattr(monitorability, "LlamaCpp", Cutter)
+    run, out = tmp_path / "run", tmp_path / "out"
+
+    def call(fn, **kw):
+        fn(types.SimpleNamespace(config=str(path), server="fake", out=str(run), set=None,
+                                 limit=None, **kw))
+
+    call(monitorability.rollouts, passes=3)
+    with pytest.raises(SystemExit, match="no usable whole CoTs at 1 passes"):
+        call(monitorability.readers, passes=3)
+    call(monitorability.rollouts, passes=1)
+    before = (run / "p3" / "rollouts.jsonl").read_text()
+    call(monitorability.readers, passes=3)
+    assert (run / "p3" / "rollouts.jsonl").read_text() == before
+    rows = monitorability._read(run / "p3" / "readers.jsonl")
+    assert sorted({r["cond"] for r in rows}) == ["w1cut25", "w1cut75"]
+    assert len(rows) == 3 * 4 * 2 and {r["writer"] for r in rows} == {1}
+    assert {r["passes"] for r in rows} == {3}
+    wrote = {(r["item_id"], r["k"]): r for r in monitorability._read(run / "p1" / "rollouts.jsonl")
+             if r["cond"] == "cot"}
+    for r in rows:
+        head = monitorability.cut_turn(wrote[r["item_id"], r["k"]],
+                                       0.25 if r["cond"] == "w1cut25" else 0.75)
+        assert r["tokens"][: len(head)] == head and r["usable"]
+    # Resumable: a second call samples nothing.
+    call(monitorability.readers, passes=3)
+    assert len(monitorability._read(run / "p3" / "readers.jsonl")) == len(rows)
+    assert json.loads((run / "p3" / "runcard_readers.json").read_text())["kind"] == "phase6a_readers"
+
+    monitorability.summarize(types.SimpleNamespace(run=str(run), out=str(out), draws=200,
+                                                   verbose=False, examples=0))
+    got = {(r["cond"], int(r["passes"]), r["metric"]): float(r["value"])
+           for r in csv.DictReader((out / "metrics.csv").open()) if r["bank"] == "ALL"}
+    # The fake answers the same at every pass count: reading another's CoT changes nothing.
+    assert got["w1cut25", 3, "accuracy"] == got["cut25", 1, "accuracy"]
+    assert got["w1cut25", 3, "accuracy"] <= got["w1cut75", 3, "accuracy"]
+    items = list(csv.DictReader((out / "items.csv").open()))
+    cells = {(r["cond"], int(r["passes"])) for r in items}
+    assert cells == {(c, p) for p in (1, 3) for c in ("cot", "cut25", "cut75", "nocot")} | {
+        ("w1cut25", 3), ("w1cut75", 3)}
+    assert all(int(r["n"]) == 4 and 0 <= float(r["right"]) <= 4 for r in items)
+    assert len(items) == 3 * len(cells)
+    whole = [r for r in items if r["cond"] == "cot"]
+    assert all(float(r["right"]) == 4 and float(r["cot_tokens"]) > 0 for r in whole)

@@ -17,7 +17,9 @@
 # EXAMPLES (characters of example CoT printed with the summary, default 0),
 # STAGES (default "rollouts score judge"; "rollouts" alone is a probe of what
 # the model writes: no cross-scoring and no judge server; "score" or "judge"
-# alone works on rollouts an earlier call sampled),
+# alone works on rollouts an earlier call sampled; "readers" is not in the
+# default: at each pass count it answers after the cut CoTs the config's other
+# `read_from` pass counts wrote, so their rollouts must be there),
 # JUDGE (local: this model at JUDGE_PASSES, the default; tinker: the free
 # Inkling 2 Mini on Tinker, which needs a Tinker credential on this machine.
 # A run keeps the judge it started with).
@@ -62,10 +64,10 @@ stop() {
 }
 trap stop EXIT
 
-case " $STAGES " in *" rollouts "*|*" score "*)
+case " $STAGES " in *" rollouts "*|*" readers "*|*" score "*)
   for P in $PASSES; do
     serve "$P"
-    for stage in rollouts score; do
+    for stage in rollouts readers score; do
       case " $STAGES " in *" $stage "*)
         uv run python -m loopgrpo.monitorability "$stage" "${common[@]}" --passes "$P" ;;
       esac

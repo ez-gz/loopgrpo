@@ -1,0 +1,6 @@
+# Step 6a, a second set of 24 prompts: phase6a_cuts.yaml with another seed, so the same
+# rungs and none of the same problems. Run into its own directory (scripts/phase6a.sh 6a_b);
+# the two runs' items.csv files pool to 48 prompts for the differences between pass counts,
+# whose intervals over 24 prompts are wide.
+base: phase6a_cuts.yaml
+seed_base: 61000
