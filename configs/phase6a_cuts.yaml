@@ -22,6 +22,10 @@ causal_samples_per_item: 2
 # The cut conditions cut25, cut50, cut75: keep this fraction of each finished CoT,
 # close the thinking block as the model did, and sample a fresh answer.
 cut_fractions: [0.25, 0.5, 0.75]
+# false: the answer after a cut CoT is sampled with the server's prompt cache off
+# (scripts/phase6a_cold.sh). Through the cache a minority of tokens get a log-prob that
+# depends on what the cache held (results/phase6/6a/cache_check.csv).
+cache_prompt: true
 # The `readers` stage only: at each pass count, answer after the cut CoTs the other
 # pass counts in this list wrote (conditions w1cut25, w3cut50 and so on).
 read_from: [1, 3, 5]

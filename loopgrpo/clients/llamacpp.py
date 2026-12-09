@@ -33,6 +33,10 @@ class Sample:
 
 
 class LlamaCpp:
+    # False: `generate` evaluates the whole prompt on every request. Log-probs then repeat
+    # exactly; through the slot cache a minority of tokens move with what the cache held.
+    cache_prompt = True
+
     def __init__(self, base_url: str, meta: ModelMeta, timeout: float = 900):
         self.base = base_url.rstrip("/")
         self.meta = meta
@@ -97,7 +101,7 @@ class LlamaCpp:
         token id with the log-prob the model gave it (before sampling settings)."""
         out = self._call("/completion", {
             "prompt": prompt, "n_predict": max_tokens, "temperature": temperature,
-            "seed": seed, "samplers": ["temperature"], "cache_prompt": True,
+            "seed": seed, "samplers": ["temperature"], "cache_prompt": self.cache_prompt,
             "return_tokens": True, "n_probs": 1})
         tokens = out.get("tokens") or []
         probs = out.get("completion_probabilities") or []
