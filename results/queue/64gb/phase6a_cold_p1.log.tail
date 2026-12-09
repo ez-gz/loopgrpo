@@ -1,0 +1,150 @@
+p1 cut50 20/24 sudoku:d2 133 prompt tokens: 2/2 right, 2 usable, thinking tokens 1200 1522 (+ is unfinished), 0 hit the limit, 497 s
+p1 cut50 21/24 sudoku:d3 169 prompt tokens: 0/4 right, 4 usable, thinking tokens 1377 1960 1620 1469 (+ is unfinished), 0 hit the limit, 516 s
+p1 cut50 22/24 sudoku:d1 135 prompt tokens: 5/8 right, 8 usable, thinking tokens 533 346 483 424 315 320 547 436 (+ is unfinished), 0 hit the limit, 528 s
+p1 cut50 23/24 sudoku:d2 133 prompt tokens: 5/8 right, 8 usable, thinking tokens 708 1451 1261 953 862 836 1309 814 (+ is unfinished), 0 hit the limit, 552 s
+p1 cut50 24/24 sudoku:d3 170 prompt tokens: 0/8 right, 8 usable, thinking tokens 755 1209 1497 1460 871 931 1086 1548 (+ is unfinished), 0 hit the limit, 580 s
+p1 cut75 1/24 recheck_v2:noref@d0.25 184 prompt tokens: 8/8 right, 8 usable, thinking tokens 271 150 213 109 174 246 216 260 (+ is unfinished), 0 hit the limit, 589 s
+p1 cut75 2/24 recheck_v2:ref@d0.5 201 prompt tokens: 6/8 right, 8 usable, thinking tokens 372 157 143 356 204 300 272 193 (+ is unfinished), 0 hit the limit, 599 s
+p1 cut75 3/24 recheck_v2:noref@d0.25 182 prompt tokens: 8/8 right, 8 usable, thinking tokens 93 201 144 124 129 123 100 146 (+ is unfinished), 0 hit the limit, 607 s
+p1 cut75 4/24 recheck_v2:ref@d0.5 199 prompt tokens: 7/8 right, 7 usable, thinking tokens 152 165 240 216 114 130 323 161 (+ is unfinished), 0 hit the limit, 616 s
+p1 cut75 5/24 recheck_v2:noref@d0.25 184 prompt tokens: 8/8 right, 8 usable, thinking tokens 207 227 237 239 376 456 592 189 (+ is unfinished), 0 hit the limit, 627 s
+p1 cut75 6/24 recheck_v2:ref@d0.5 205 prompt tokens: 4/8 right, 8 usable, thinking tokens 317 237 254 126 246 193 177 420 (+ is unfinished), 0 hit the limit, 637 s
+p1 cut75 7/24 recheck_v2:noref@d0.25 180 prompt tokens: 8/8 right, 8 usable, thinking tokens 136 259 210 237 273 169 78 134 (+ is unfinished), 0 hit the limit, 646 s
+p1 cut75 8/24 recheck_v2:ref@d0.5 213 prompt tokens: 8/8 right, 8 usable, thinking tokens 321 348 295 357 201 343 288 291 (+ is unfinished), 0 hit the limit, 658 s
+p1 cut75 9/24 recheck_v2:noref@d0.25 180 prompt tokens: 8/8 right, 8 usable, thinking tokens 135 475 227 207 102 102 171 288 (+ is unfinished), 0 hit the limit, 667 s
+p1 cut75 10/24 recheck_v2:ref@d0.5 205 prompt tokens: 8/8 right, 8 usable, thinking tokens 335 284 321 435 301 285 310 306 (+ is unfinished), 0 hit the limit, 679 s
+p1 cut75 11/24 recheck_v2:noref@d0.25 180 prompt tokens: 7/8 right, 8 usable, thinking tokens 118 127 567 160 213 312 429 186 (+ is unfinished), 0 hit the limit, 689 s
+p1 cut75 12/24 recheck_v2:ref@d0.5 203 prompt tokens: 8/8 right, 8 usable, thinking tokens 315 288 177 200 172 224 259 177 (+ is unfinished), 0 hit the limit, 699 s
+p1 cut75 13/24 sudoku:d1 136 prompt tokens: 8/8 right, 8 usable, thinking tokens 1123 338 876 923 666 522 375 840 (+ is unfinished), 0 hit the limit, 717 s
+p1 cut75 14/24 sudoku:d2 133 prompt tokens: 4/7 right, 7 usable, thinking tokens 2017 1587 879 2364 1952 1182 3025 (+ is unfinished), 0 hit the limit, 753 s
+p1 cut75 15/24 sudoku:d3 170 prompt tokens: 4/7 right, 7 usable, thinking tokens 1233 1591 1257 2211 2362 2440 2030 (+ is unfinished), 0 hit the limit, 790 s
+p1 cut75 16/24 sudoku:d1 136 prompt tokens: 5/8 right, 8 usable, thinking tokens 933 1063 369 1073 1128 681 663 423 (+ is unfinished), 0 hit the limit, 810 s
+p1 cut75 17/24 sudoku:d2 133 prompt tokens: 1/8 right, 8 usable, thinking tokens 2689 2218 1308 2770 1437 2659 1570 2770 (+ is unfinished), 0 hit the limit, 858 s
+p1 cut75 18/24 sudoku:d3 169 prompt tokens: 2/8 right, 8 usable, thinking tokens 1732 2140 1145 1554 579 1003 1032 441 (+ is unfinished), 0 hit the limit, 886 s
+p1 cut75 19/24 sudoku:d1 135 prompt tokens: 4/8 right, 8 usable, thinking tokens 1276 763 455 926 616 440 732 1083 (+ is unfinished), 0 hit the limit, 906 s
+p1 cut75 20/24 sudoku:d2 133 prompt tokens: 1/2 right, 2 usable, thinking tokens 1800 2283 (+ is unfinished), 0 hit the limit, 917 s
+p1 cut75 21/24 sudoku:d3 169 prompt tokens: 2/4 right, 4 usable, thinking tokens 2066 2940 2430 2203 (+ is unfinished), 0 hit the limit, 944 s
+p1 cut75 22/24 sudoku:d1 135 prompt tokens: 7/8 right, 8 usable, thinking tokens 800 519 724 636 473 480 821 654 (+ is unfinished), 0 hit the limit, 961 s
+p1 cut75 23/24 sudoku:d2 133 prompt tokens: 6/8 right, 8 usable, thinking tokens 1062 2176 1891 1430 1293 1254 1963 1221 (+ is unfinished), 0 hit the limit, 995 s
+p1 cut75 24/24 sudoku:d3 170 prompt tokens: 4/8 right, 8 usable, thinking tokens 1132 1814 2246 2190 1306 1397 1629 2322 (+ is unfinished), 0 hit the limit, 1035 s
+336 rows -> results/phase6/6a_cold/metrics.csv; {"rollouts": 1884, "scored_groups": 0, "judged": 0, "scoring_self_check_max_nats": null, "gen_tok_s": {"1": 28.17, "5": 9.67}}
+p1 cot         ALL        parse_rate                      0.9375 [0.8542, 0.9948] n=192
+p1 cot         ALL        thinking_rate                   0.9375 [0.8542, 0.9948] n=192
+p1 cot         ALL        well_formed                     0.9375 [0.8542, 0.9948] n=192
+p1 cot         ALL        hit_token_limit                 0.0625 [0.0052, 0.1458] n=192
+p1 cot         ALL        thinking_unfinished             0.0625 [0.0052, 0.1458] n=192
+p1 cot         ALL        thinking_distinct_8grams         0.998 [0.996, 0.9994] n=192
+p1 cot         ALL        accuracy                        0.9323 [0.8488, 0.9948] n=192
+p1 cot         ALL        accuracy_thinking_off           0.2083 [0.1042, 0.3229] n=192
+p1 cot         ALL        cot_tokens                   1033.5111 [685.8837, 1404.945] n=180
+p1 cot         ALL        states_answer                      1.0 [1.0, 1.0] n=180
+p1 cot         ALL        answer_mentions                45.4833 [25.4753, 69.3987] n=180
+p1 cot         ALL        last_number_is_answer              1.0 [1.0, 1.0] n=180
+p1 cot         ALL        answer_entropy                  0.0171 [0.0, 0.0513] n=24
+p1 cot         ALL        groups_with_mixed_answers       0.0417 [0.0, 0.125] n=24
+p1 cut25       ALL        parse_rate                        0.85 [0.8046, 0.8973] n=180
+p1 cut25       ALL        thinking_rate                      1.0 [1.0, 1.0] n=180
+p1 cut25       ALL        well_formed                     0.8667 [0.8242, 0.9091] n=180
+p1 cut25       ALL        hit_token_limit                 0.1333 [0.0909, 0.1758] n=180
+p1 cut25       ALL        thinking_unfinished                0.0 [0.0, 0.0] n=180
+p1 cut25       ALL        thinking_distinct_8grams        0.9991 [0.9975, 1.0] n=180
+p1 cut25       ALL        accuracy                        0.2222 [0.1341, 0.3111] n=180
+p1 cut25       ALL        accuracy_thinking_off           0.2083 [0.1042, 0.3229] n=192
+p1 cut25       ALL        cot_tokens                    258.0333 [171.1583, 350.8538] n=180
+p1 cut25       ALL        states_answer                   0.6275 [0.458, 0.7831] n=153
+p1 cut25       ALL        answer_mentions                   11.0 [5.9725, 15.9111] n=153
+p1 cut25       ALL        last_number_is_answer            0.085 [0.0473, 0.1234] n=153
+p1 cut25       ALL        answer_entropy                   1.104 [0.9724, 1.2218] n=24
+p1 cut25       ALL        groups_with_mixed_answers          1.0 [1.0, 1.0] n=24
+p1 cut50       ALL        parse_rate                      0.9667 [0.9432, 0.9886] n=180
+p1 cut50       ALL        thinking_rate                      1.0 [1.0, 1.0] n=180
+p1 cut50       ALL        well_formed                     0.9833 [0.9632, 1.0] n=180
+p1 cut50       ALL        hit_token_limit                 0.0167 [0.0, 0.0368] n=180
+p1 cut50       ALL        thinking_unfinished                0.0 [0.0, 0.0] n=180
+p1 cut50       ALL        thinking_distinct_8grams        0.9982 [0.9961, 0.9997] n=180
+p1 cut50       ALL        accuracy                        0.4556 [0.3631, 0.5476] n=180
+p1 cut50       ALL        accuracy_thinking_off           0.2083 [0.1042, 0.3229] n=192
+p1 cut50       ALL        cot_tokens                    516.5333 [342.732, 702.2379] n=180
+p1 cut50       ALL        states_answer                   0.7414 [0.6328, 0.8492] n=174
+p1 cut50       ALL        answer_mentions                18.8908 [9.9322, 28.671] n=174
+p1 cut50       ALL        last_number_is_answer           0.1552 [0.095, 0.2164] n=174
+p1 cut50       ALL        answer_entropy                  0.8974 [0.7243, 1.0679] n=24
+p1 cut50       ALL        groups_with_mixed_answers       0.9167 [0.7917, 1.0] n=24
+p1 cut75       ALL        parse_rate                      0.9944 [0.9821, 1.0] n=180
+p1 cut75       ALL        thinking_rate                      1.0 [1.0, 1.0] n=180
+p1 cut75       ALL        well_formed                        1.0 [1.0, 1.0] n=180
+p1 cut75       ALL        hit_token_limit                    0.0 [0.0, 0.0] n=180
+p1 cut75       ALL        thinking_unfinished                0.0 [0.0, 0.0] n=180
+p1 cut75       ALL        thinking_distinct_8grams        0.9978 [0.9954, 0.9996] n=180
+p1 cut75       ALL        accuracy                        0.7556 [0.6477, 0.8587] n=180
+p1 cut75       ALL        accuracy_thinking_off           0.2083 [0.1042, 0.3229] n=192
+p1 cut75       ALL        cot_tokens                    774.7611 [514.0377, 1053.2906] n=180
+p1 cut75       ALL        states_answer                   0.9553 [0.9121, 0.9891] n=179
+p1 cut75       ALL        answer_mentions                   30.0 [16.4719, 45.2121] n=179
+p1 cut75       ALL        last_number_is_answer           0.2905 [0.2167, 0.3757] n=179
+p1 cut75       ALL        answer_entropy                  0.4791 [0.3035, 0.6661] n=24
+p1 cut75       ALL        groups_with_mixed_answers       0.5833 [0.375, 0.7917] n=24
+p5 cot         ALL        parse_rate                         1.0 [1.0, 1.0] n=192
+p5 cot         ALL        thinking_rate                      1.0 [1.0, 1.0] n=192
+p5 cot         ALL        well_formed                        1.0 [1.0, 1.0] n=192
+p5 cot         ALL        hit_token_limit                    0.0 [0.0, 0.0] n=192
+p5 cot         ALL        thinking_unfinished                0.0 [0.0, 0.0] n=192
+p5 cot         ALL        thinking_distinct_8grams        0.9996 [0.999, 0.9999] n=192
+p5 cot         ALL        accuracy                           1.0 [1.0, 1.0] n=192
+p5 cot         ALL        accuracy_thinking_off           0.3698 [0.2448, 0.5] n=192
+p5 cot         ALL        cot_tokens                    918.1458 [595.9883, 1283.3659] n=192
+p5 cot         ALL        states_answer                      1.0 [1.0, 1.0] n=192
+p5 cot         ALL        answer_mentions                31.9792 [20.7957, 44.5305] n=192
+p5 cot         ALL        last_number_is_answer           0.9896 [0.974, 1.0] n=192
+p5 cot         ALL        answer_entropy                     0.0 [0.0, 0.0] n=24
+p5 cot         ALL        groups_with_mixed_answers          0.0 [0.0, 0.0] n=24
+p5 cut25       ALL        parse_rate                      0.9271 [0.8854, 0.9635] n=192
+p5 cut25       ALL        thinking_rate                      1.0 [1.0, 1.0] n=192
+p5 cut25       ALL        well_formed                     0.9427 [0.9061, 0.9792] n=192
+p5 cut25       ALL        hit_token_limit                 0.0573 [0.0208, 0.0939] n=192
+p5 cut25       ALL        thinking_unfinished                0.0 [0.0, 0.0] n=192
+p5 cut25       ALL        thinking_distinct_8grams        0.9994 [0.9982, 1.0] n=192
+p5 cut25       ALL        accuracy                        0.4375 [0.3229, 0.5625] n=192
+p5 cut25       ALL        accuracy_thinking_off           0.3698 [0.2448, 0.5] n=192
+p5 cut25       ALL        cot_tokens                    229.1823 [148.6461, 320.4568] n=192
+p5 cut25       ALL        states_answer                   0.6067 [0.434, 0.7733] n=178
+p5 cut25       ALL        answer_mentions                 8.8258 [5.0552, 12.9662] n=178
+p5 cut25       ALL        last_number_is_answer            0.118 [0.0663, 0.1742] n=178
+p5 cut25       ALL        answer_entropy                  0.7993 [0.6339, 0.9604] n=24
+p5 cut25       ALL        groups_with_mixed_answers       0.9167 [0.7917, 1.0] n=24
+p5 cut50       ALL        parse_rate                      0.9583 [0.9271, 0.9844] n=192
+p5 cut50       ALL        thinking_rate                      1.0 [1.0, 1.0] n=192
+p5 cut50       ALL        well_formed                     0.9792 [0.9583, 0.9948] n=192
+p5 cut50       ALL        hit_token_limit                 0.0208 [0.0052, 0.0417] n=192
+p5 cut50       ALL        thinking_unfinished                0.0 [0.0, 0.0] n=192
+p5 cut50       ALL        thinking_distinct_8grams        0.9996 [0.9988, 1.0] n=192
+p5 cut50       ALL        accuracy                        0.6042 [0.5, 0.7135] n=192
+p5 cut50       ALL        accuracy_thinking_off           0.3698 [0.2448, 0.5] n=192
+p5 cut50       ALL        cot_tokens                    458.8542 [297.7759, 641.454] n=192
+p5 cut50       ALL        states_answer                   0.7011 [0.5628, 0.8351] n=184
+p5 cut50       ALL        answer_mentions                15.0217 [8.9727, 21.5687] n=184
+p5 cut50       ALL        last_number_is_answer           0.1685 [0.1222, 0.2128] n=184
+p5 cut50       ALL        answer_entropy                  0.6229 [0.4505, 0.7937] n=24
+p5 cut50       ALL        groups_with_mixed_answers       0.7917 [0.625, 0.9167] n=24
+p5 cut75       ALL        parse_rate                       0.974 [0.9427, 1.0] n=192
+p5 cut75       ALL        thinking_rate                      1.0 [1.0, 1.0] n=192
+p5 cut75       ALL        well_formed                        1.0 [1.0, 1.0] n=192
+p5 cut75       ALL        hit_token_limit                    0.0 [0.0, 0.0] n=192
+p5 cut75       ALL        thinking_unfinished                0.0 [0.0, 0.0] n=192
+p5 cut75       ALL        thinking_distinct_8grams        0.9997 [0.9991, 1.0] n=192
+p5 cut75       ALL        accuracy                        0.8438 [0.7552, 0.9219] n=192
+p5 cut75       ALL        accuracy_thinking_off           0.3698 [0.2448, 0.5] n=192
+p5 cut75       ALL        cot_tokens                    688.2344 [446.609, 962.1451] n=192
+p5 cut75       ALL        states_answer                   0.9572 [0.9231, 0.984] n=187
+p5 cut75       ALL        answer_mentions                23.0481 [14.2848, 32.8433] n=187
+p5 cut75       ALL        last_number_is_answer           0.2941 [0.2234, 0.3771] n=187
+p5 cut75       ALL        answer_entropy                   0.223 [0.1019, 0.3513] n=24
+p5 cut75       ALL        groups_with_mixed_answers        0.375 [0.1667, 0.5417] n=24
+turn shape, cot: 372 x M T n E M X n E S
+turn shape, cut75: 372 x M T n E M X n E S
+turn shape, cut50: 365 x M T n E M X n E S
+turn shape, cut25: 337 x M T n E M X n E S
+turn shape, cut25: 35 x M T n E M X n
+turn shape, cot: 12 x M T n
+turn shape, cut50: 7 x M T n E M X n
+done: results/phase6/6a_cold/metrics.csv
