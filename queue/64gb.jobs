@@ -69,6 +69,12 @@ phase6a_read_p5|CONFIG=configs/phase6a_cuts.yaml STAGES=readers PASSES=5 scripts
 phase6a_score_p3|CONFIG=configs/phase6a_cuts.yaml STAGES=score PASSES=3 scripts/phase6a.sh 6a
 phase6a_score_p1|CONFIG=configs/phase6a_cuts.yaml STAGES=score PASSES=1 scripts/phase6a.sh 6a
 phase6a_score_p5|CONFIG=configs/phase6a_cuts.yaml STAGES=score PASSES=5 scripts/phase6a.sh 6a
+# Added 2026-12-09. run.json's scoring self-check (largest distance between the log-prob
+# scoring gives an answer and what generation reported for the same tokens) is 0.135 nats
+# after the 3-pass scoring and 1.93 after the 1-pass one. Where is it: one answer or many,
+# which condition, long unparsed answers or short ones? Reads the raw rows, no model, seconds.
+# Output: the log tail and results/phase6/6a/self_check.csv (one row per group, numbers only).
+phase6a_selfcheck|uv run python scripts/phase6a_selfcheck.py runs/phase6/6a results/phase6/6a
 # Last, the judge: this model at 3 passes reads every CoT. About 5 hours. With a Tinker
 # credential on this machine, JUDGE=tinker does it on the free Inkling 2 Mini in well under
 # an hour and frees the machine; the line is changed here before it is reached if so.
