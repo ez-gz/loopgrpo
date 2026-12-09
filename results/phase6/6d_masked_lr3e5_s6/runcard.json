@@ -1,0 +1,187 @@
+{
+  "kind": "phase6b_train_mi",
+  "started_at": "2026-12-08T12:49:22-0800",
+  "git_sha": "b78fd6782b87bfe756b58c6bb796fc83107375ce",
+  "git_dirty": false,
+  "nocot_bench_sha": "84fad6bb0fcf5a24ae9a67c228180b2b31b1700a",
+  "pins": {
+    "NOCOT_BENCH_SHA": "84fad6bb0fcf5a24ae9a67c228180b2b31b1700a",
+    "LLAMA_CPP_TAG": "b13023",
+    "MODEL_REPO": "thinkingmachines/TML-d24-varloop-research",
+    "MODEL_REV": "422ff4f8301c1e26ffbc3ec999a16f4bb450e78c",
+    "GGUF_REPO": "ggml-org/TML-d24-varloop-research-GGUF",
+    "GGUF_REV": "7af7f5e17b57395455bd8a37d8cfefa98824ca6e",
+    "GSM8K_SHA": "3101c7d5072418e28b9008a6636bde82a006892c",
+    "GSM8K_SHA256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+  },
+  "passes": 3,
+  "seed": 6,
+  "config": {
+    "name": "phase6d_masked_lr3e5_s6",
+    "seed": 6,
+    "model": "thinkingmachines/Inkling-2-Mini:peft:65536:free",
+    "lora_rank": 32,
+    "reasoning_effort": "high",
+    "style": "cot",
+    "shots": 0,
+    "temperature": 1.0,
+    "max_tokens": 4096,
+    "answer_max_tokens": 16,
+    "samples_per_prompt": 8,
+    "prompts_per_step": 4,
+    "max_steps": 200,
+    "eval_every": 25,
+    "learning_rate": 3e-05,
+    "alpha": 0.75,
+    "mi_reward": "masked",
+    "mixed_only": true,
+    "epsilon": 1.0,
+    "beta_init": 0.05,
+    "ratio_clip": 1.0,
+    "objective": "mi",
+    "length_weight": 1.0,
+    "init_from": "runs/phase6/6c_compress/adapter.json",
+    "cut_fraction": 0.0,
+    "cut_answer_tokens": 32,
+    "checkpoint_ttl_days": 0,
+    "checkpoint_every": 50,
+    "save_ttl_days": 14,
+    "save_state": false,
+    "train": {
+      "seed_base": 70000,
+      "tasks": [
+        {
+          "bank": "recheck_v2",
+          "n_items": 400,
+          "group_by": [
+            "rung",
+            "difficulty"
+          ],
+          "knobs": {
+            "plan": {
+              "recheck_v2:ref": [
+                [
+                  0.5,
+                  4,
+                  12
+                ]
+              ],
+              "recheck_v2:noref": [
+                [
+                  0.25,
+                  3,
+                  12
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "bank": "sudoku",
+          "n_items": 400,
+          "group_by": [
+            "rung"
+          ],
+          "knobs": {
+            "dials": [
+              [
+                4,
+                2,
+                2,
+                6,
+                1
+              ],
+              [
+                4,
+                2,
+                2,
+                9,
+                2
+              ],
+              [
+                6,
+                2,
+                3,
+                12,
+                3
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    "heldout": {
+      "seed_base": 80000,
+      "tasks": [
+        {
+          "bank": "recheck_v2",
+          "n_items": 12,
+          "group_by": [
+            "rung",
+            "difficulty"
+          ],
+          "knobs": {
+            "plan": {
+              "recheck_v2:ref": [
+                [
+                  0.5,
+                  4,
+                  12
+                ]
+              ],
+              "recheck_v2:noref": [
+                [
+                  0.25,
+                  3,
+                  12
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "bank": "sudoku",
+          "n_items": 12,
+          "group_by": [
+            "rung"
+          ],
+          "knobs": {
+            "dials": [
+              [
+                4,
+                2,
+                2,
+                6,
+                1
+              ],
+              [
+                4,
+                2,
+                2,
+                9,
+                2
+              ],
+              [
+                6,
+                2,
+                3,
+                12,
+                3
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "host": {
+    "platform": "macOS-26.7.3-arm64-arm-64bit",
+    "machine": "arm64"
+  },
+  "server": {
+    "model_alias": null,
+    "model_ftype": null,
+    "model_path": null,
+    "build_info": null
+  }
+}

@@ -18,6 +18,7 @@ import argparse
 import csv
 import json
 import math
+import re
 import sys
 import time
 from collections import defaultdict
@@ -85,6 +86,13 @@ def is_cut(cond: str) -> bool:
 def has_cot(cond: str) -> bool:
     """Conditions with a CoT to score."""
     return cond in ("cot", "terse") or is_cut(cond)
+
+
+def is_reader(cond: str) -> bool:
+    """`w3cut50`: a CoT written at 3 passes, cut to half, answered at this
+    pass count (`readers`). Not scored and not judged: the CoT is another
+    pass count's."""
+    return re.fullmatch(r"w\d+cut\d*", cond) is not None
 
 
 def conditions(cfg: dict, passes: int) -> list[str]:
@@ -232,6 +240,66 @@ def rollouts(args) -> None:
                              f"{' '.join(lens)} (+ is unfinished), "
                              f"{sum(r['finish'] == 'limit' for r in new)} hit the limit")
                 print(f"{line}, {time.time() - t0:.0f} s", flush=True)
+
+
+def readers(args) -> None:
+    """Who does the work, the CoT or the passes that read it? For each other
+    pass count in `read_from`, take the whole CoTs it wrote (its `cot`
+    rollouts in this run), cut each as the cut conditions do, and sample this
+    pass count's answer after it. With the run's own cut rows (writer =
+    reader) that gives accuracy by writer, reader and share of CoT shown.
+    Rows go to p<passes>/readers.jsonl; nothing in rollouts.jsonl changes."""
+    cfg = load(args)
+    client = _client(args, args.passes)
+    ids, meta = client.marker_ids(), client.meta
+    out_dir = Path(args.out) / f"p{args.passes}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / "readers.jsonl"
+    done = {(r["cond"], r["item_id"], r["k"]) for r in _read(path)}
+    writers = [w for w in cfg["read_from"] if w != args.passes]
+    wrote = {}
+    for w in writers:
+        rows = _read(Path(args.out) / f"p{w}" / "rollouts.jsonl")
+        wrote[w] = {(r["item_id"], r["k"]): r for r in rows if r["cond"] == "cot" and r["usable"]}
+        if not wrote[w]:
+            raise SystemExit(f"no usable whole CoTs at {w} passes under {args.out}: sample them first")
+    runcard.write(out_dir / "runcard_readers.json", kind="phase6a_readers", passes=args.passes,
+                  seed=cfg["seed_base"], config=cfg, server=client.props())
+    cuts, recs, t0 = cut_conditions(cfg), records(cfg, "cot"), time.time()
+    with path.open("a") as fh:
+        for n, rec in enumerate(recs):
+            item = rec["item"]
+            ptoks = client.tokenize(render(cfg, rec, "cot", meta), add_special=True)
+            new = []
+            # One CoT's cuts in a row, shortest first: each prompt extends the last.
+            for w in writers:
+                for k in range(cfg["samples_per_item"]):
+                    src = wrote[w].get((item["item_id"], k))
+                    for name, fraction in sorted(cuts.items(), key=lambda kv: kv[1]):
+                        cond = f"w{w}{name}"
+                        if src is None or (cond, item["item_id"], k) in done:
+                            continue
+                        head = cut_turn(src, fraction)
+                        g = client.generate(
+                            ptoks + head, temperature=cfg["temperature"],
+                            max_tokens=cfg["nocot_max_tokens"],
+                            seed=sweep._sample_seed(f"{cond}|{item['item_id']}", args.passes, k))
+                        g |= {"tokens": head + g["tokens"],
+                              "logprobs": [0.0] * len(head) + g["logprobs"]}
+                        row = {"cond": cond, "writer": w, "item_id": item["item_id"],
+                               "entry": rec["entry"], "bank": item["domain"],
+                               "rung_key": rec["rung_key"], "passes": args.passes, "k": k,
+                               "gold": item["answer"], "n_prompt_tokens": len(ptoks),
+                               **rollout_row(g, item, ids, client.detokenize)}
+                        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+                        new.append(row)
+                fh.flush()
+            by = defaultdict(list)
+            for r in new:
+                by[r["cond"]].append(r["reward"])
+            print(f"p{args.passes} readers {n + 1}/{len(recs)} {rec['rung_key']}: "
+                  + ", ".join(f"{c} {sum(v):.0f}/{len(v)}" for c, v in sorted(by.items()))
+                  + f", {time.time() - t0:.0f} s", flush=True)
 
 
 def _groups(rows: list[dict]) -> dict:
@@ -459,7 +527,8 @@ def cell_metrics(roll: list[dict], nocot: list[dict], scores: list[dict],
 
 def summarize(args) -> None:
     run = Path(args.run)
-    roll = [r for p in sorted(run.glob("p*/rollouts.jsonl")) for r in _read(p)]
+    roll = [r for name in ("rollouts", "readers")
+            for p in sorted(run.glob(f"p*/{name}.jsonl")) for r in _read(p)]
     scores = [r for p in sorted(run.glob("p*/scores.jsonl")) for r in _read(p)]
     judged = _read(run / "judge.jsonl")
     if not roll:
@@ -476,7 +545,7 @@ def summarize(args) -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     banks = ["ALL", *sorted({r["bank"] for r in roll})]
-    cuts = sorted({r["cond"] for r in roll if is_cut(r["cond"])})
+    cuts = sorted({r["cond"] for r in roll if is_cut(r["cond"]) or is_reader(r["cond"])})
     lines = []
     for passes in sorted({r["passes"] for r in roll}):
         for cond in ("cot", *cuts, "cot_control", "terse"):
@@ -501,6 +570,7 @@ def summarize(args) -> None:
         w = csv.DictWriter(fh, fieldnames=list(lines[0]))
         w.writeheader()
         w.writerows(lines)
+    _write_csv(out / "items.csv", item_rows(roll))
     checks = [s["self_check"] for s in scores]
     extra = {"rollouts": len(roll), "scored_groups": len(scores), "judged": len(judged),
              "scoring_self_check_max_nats": max(checks) if checks else None,
@@ -538,6 +608,25 @@ def summarize(args) -> None:
         # In a file as well: a queue job's published log keeps only its last lines.
         (out / "examples.txt").write_text("\n\n".join(examples) + "\n")
         print("\n".join(examples))
+
+
+def item_rows(roll: list[dict]) -> list[dict]:
+    """One row per condition, pass count and prompt: how many samples, how many
+    were right and usable, and the mean CoT length. Numbers only. Pass counts
+    see the same prompts, so differences between them are tested on pairs,
+    which the per-cell intervals of metrics.csv cannot do."""
+    cells = defaultdict(list)
+    for r in roll:
+        cells[(r["cond"], r["passes"], r["bank"], r["rung_key"], r["item_id"])].append(r)
+    out = []
+    for (cond, passes, bank, rung, item_id), rs in sorted(cells.items()):
+        lens = [r["n_cot_tokens"] for r in rs if r.get("cot")]
+        out.append({"cond": cond, "passes": passes, "bank": bank, "rung_key": rung,
+                    "item_id": item_id, "n": len(rs),
+                    "right": round(sum(r["reward"] for r in rs), 4),
+                    "usable": sum(bool(r.get("usable", r.get("parsed"))) for r in rs),
+                    "cot_tokens": round(cot.mean(lens), 1) if lens else ""})
+    return out
 
 
 LOGPROB_TOLERANCE = 0.1  # nats a token, mean absolute gap. The plan says "match"; this is my bar.
@@ -645,7 +734,8 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name, fn in (("rollouts", rollouts), ("score", score), ("judge", judge)):
+    for name, fn in (("rollouts", rollouts), ("readers", readers), ("score", score),
+                     ("judge", judge)):
         p = sub.add_parser(name)
         p.add_argument("--config", required=True)
         p.add_argument("--server", required=True)

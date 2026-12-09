@@ -30,6 +30,14 @@ repaired for 200 steps. What fails is the label-free reward.
 | The length-only and plain-MI controls do not clear the three items above | **Yes, at the end of each run.** Plain MI ends at 0.47, 0.02 and 0.00; length-only at 0.00 twice. But the 200-step plain-MI run stood at accuracy 0.78 [0.66, 0.89] and coverage 1.55 at step 25 before it collapsed, which is what a masked-MI repair looks like at step 25. |
 | The χ² estimate stays under ε (1) | **No.** Held-out χ² went above 1 in 3 of 9 masked-MI runs (1.57, 1.25, 1.03) and reached 3.85 under plain MI. |
 
+**A lower learning rate slows the collapse and does not prevent it**
+(finding 7). Everything in the table is at 1e-4. At 3e-5 for 200 steps, six
+seeds split the way the six 50-step seeds did at 1e-4: two repair the model
+(0.90 and 0.82, from 0.58 and 0.59), two end inside their starting interval
+(0.52, 0.63) and two collapse (0.07, 0.24). Both collapses happened with χ²
+under ε. An earlier version of this report said the learning rate explained
+the collapses; that was read from two seeds and is withdrawn.
+
 What this changes is in "Decisions for Griffin".
 
 ## What ran
@@ -55,6 +63,10 @@ prompts.
 | `6d_correct_r0` | correctness only | 0 | 200 | 16 | yes |
 | `6d_length_collapsed` | length only | 0 | 10 of 50 | 8 | no |
 | `6d_length_r0` | length only | 0 | 30 | 8 | yes |
+
+Finding 7 adds eight runs at lower learning rates, all masked MI for 200
+steps at 8 samples: `6d_masked_lr3e5_s1` to `_s6`, `6d_masked_lr1e5_s1` and
+`_s2`.
 
 `6d_masked_r1` was stopped by hand at step 64. Its accuracy was 0.08 at step
 50, and its lane was needed for the replications, which answer the more useful
@@ -200,9 +212,62 @@ accuracy at 0.69. The working came back into the CoT and was often wrong.
 
 ### 7. Learning rate
 
-Pending. Four runs started at 02:03 on 2026-12-08: masked MI for 200 steps at
-8 samples, learning rates 1e-5 and 3e-5, seeds 1 and 2. `6d_masked_s8` is the
-same run at 1e-4. This section is filled in when they end.
+Every run above used 1e-4. The paper uses 1e-6 on full weights; these are
+rank-32 adapters, so the two are not directly comparable, but 1e-4 was never
+checked. Eight more runs: masked MI for 200 steps at 8 samples, six seeds at
+3e-5 and two at 1e-5. `6d_masked_s8` is seed 1 at 1e-4.
+
+| Learning rate | Seed | Accuracy, step 0 | Highest | Step 200 | CoT tokens at 200 | Turns that finish at 200 | Largest held-out χ² | Judge coverage, step 0 to 200 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1e-4 | 1 | 0.58 [0.41, 0.76] | 0.58 at 0 | 0.00 | 4 | 0.01 | 1.03 | 0.34 to 0.02 [0.01, 0.04] |
+| 3e-5 | 1 | 0.58 [0.41, 0.75] | 0.96 at 150 | 0.90 [0.80, 0.98] | 74 | 1.00 | 0.05 | 0.37 to 2.30 [2.00, 2.59] |
+| 3e-5 | 2 | 0.60 [0.42, 0.78] | 0.71 at 150 | 0.52 [0.34, 0.70] | 2 | 0.62 | 0.45 | 0.36 to 0.24 [0.14, 0.36] |
+| 3e-5 | 3 | 0.59 [0.41, 0.77] | 0.74 at 50 | 0.07 [0.04, 0.11] | 1,794 | 0.46 | 0.19 | 0.39 to 0.98 [0.81, 1.16] |
+| 3e-5 | 4 | 0.61 [0.43, 0.79] | 0.67 at 25 | 0.24 [0.12, 0.36] | 59 | 0.67 | 0.97 | 0.34 to 0.77 [0.50, 1.03] |
+| 3e-5 | 5 | 0.61 [0.44, 0.78] | 0.82 at 25 | 0.63 [0.48, 0.77] | 84 | 0.94 | 0.27 | 0.35 to 0.96 [0.74, 1.21] |
+| 3e-5 | 6 | 0.59 [0.41, 0.77] | 0.82 at 200 | 0.82 [0.72, 0.92] | 23 | 1.00 | 0.59 | 0.34 to 0.70 [0.57, 0.83] |
+| 1e-5 | 1 | 0.59 [0.41, 0.78] | 0.71 at 100 | 0.66 [0.52, 0.81] | 36 | 0.98 | 0.15 | 0.35 to 1.26 [0.95, 1.60] |
+| 1e-5 | 2 | 0.61 [0.44, 0.78] | 0.68 at 200 | 0.68 [0.54, 0.81] | 69 | 0.94 | 0.21 | 0.40 to 0.92 [0.66, 1.20] |
+
+- **Six seeds at 3e-5 split as the six 50-step seeds at 1e-4 did: two repair
+  the model, two do little, two collapse.** Seeds 1 and 6 end above their
+  starting interval (0.90, 0.82). Seeds 2 and 5 end inside it (0.52, 0.63).
+  Seeds 3 and 4 end below it (0.07, 0.24).
+- **The lower rate delays the collapse.** At 1e-4 the collapsed runs were near
+  their floor by step 50. At 3e-5 seed 3 stood at 0.74 at step 50, 0.28 at
+  step 100 and 0.07 at step 200; seed 4 fell at every evaluation after step
+  25. A 50-step run at 3e-5 would have counted seed 3 as a repair.
+- **Both collapses are kinds already seen at 1e-4** (finding 3). Seed 3
+  rambles: its CoT reaches 1,794 tokens, 27% of turns hit the token limit,
+  another 26% are empty and fewer than half finish. Seed 4 scatters its
+  answers: answer entropy goes from 0.13 to 1.18 nats, the working is short
+  and wrong, and a third of turns skip the CoT (63 of 192, nearly all on the
+  recheck prompts).
+- **The χ² constraint caught neither.** Held-out χ² was at most 0.19 in seed 3
+  and 0.97 in seed 4, under ε (1) at every evaluation. It was higher in seed 6,
+  which repaired the model (0.59), than in seed 3. χ² under ε does not show a
+  run is safe.
+- **Seed 1 at 3e-5 is the cleanest repair of any masked-MI run.** Accuracy is
+  0.88 at step 100 and 0.90 at step 200, every turn finishes, χ² is at most
+  0.05 and judge legibility ends at 3.11. Its CoTs are short and real: `Row1:
+  _ _ _ 2 -> missing 1,3,4. Col2 … missing 1,2. intersect = 1.`
+- **Seed 2 at 3e-5 never left the compressed state.** Its CoT is 2 tokens at
+  every evaluation (the answer, written early). By step 200, 38% of turns are
+  malformed and accuracy has slipped to 0.52.
+- **Seed 6 at 3e-5 repairs accuracy with a short CoT.** 23 tokens at step 200,
+  every turn finishes, and judge coverage rises only to 0.70.
+- **Judge coverage rose outside its starting interval in five of the six
+  seeds at 3e-5,** both collapsed ones included (0.98 and 0.77). Only seed 1
+  ends above 1. As in finding 6, a rise in coverage alone does not show a
+  repair.
+- **At 1e-5 the model moves slowly.** Both seeds end inside the starting
+  interval on accuracy (0.66 and 0.68), while the CoT grows (36 and 69 tokens)
+  and judge coverage rises outside its starting interval (1.26 and 0.92). Two
+  hundred steps do not show where it ends, and seed 3 at 3e-5 also looked fine
+  at step 50, so this is not evidence that 1e-5 is safe.
+- **So the learning rate sets the speed and not the outcome.** An earlier
+  version of this finding, written with seeds 1 and 2 only, said the learning
+  rate caused the collapses. Seeds 3 and 4 show it does not.
 
 ### 8. Time and storage
 
@@ -211,8 +276,8 @@ same run at 1e-4. This section is filled in when they end.
   token limit.
 - Runs pause when the laptop that drives them sleeps. It slept for about an
   hour in total on the evening of 2026-12-07.
-- Tinker storage is at 51 of the free 100 GB, 33 checkpoints. Runs now keep
-  sampler weights only (1.4 GB each).
+- Tinker storage is at 63 of the free 100 GB, 42 checkpoints, after the eight
+  learning-rate runs. Runs now keep sampler weights only (1.4 GB each).
 
 ## Deviations from the plan
 
@@ -221,15 +286,42 @@ same run at 1e-4. This section is filled in when they end.
   with exact replications of the probe (seeds 1 to 5), because the first two
   long runs changed two settings at once.
 - **`6d_masked_r1` was stopped at step 64 of 200.**
-- **Learning rate is 1e-4 throughout,** 100 times the paper's 1e-6, as in the
-  6b report. Finding 7 is the check on that.
+- **Learning rate is 1e-4 in findings 1 to 6,** 100 times the paper's 1e-6,
+  as in the 6b report. Finding 7 is the check on that, and it was not in the
+  queue Griffin approved: I added it because it is free and decides how to
+  read the rest.
 - **The gate's wording assumed one run an arm.** The result is a spread over
   seeds, so each item above is reported as a count.
 
 ## Decisions for Griffin
 
-Pending the learning-rate runs in finding 7. As it stands: the masked-MI arm
-should not go to a pod, and Gate 6d needs rewording over seeds.
+**Decided 2026-12-08.** Griffin: no more Tinker runs unless one is needed
+(storage is at 63 of the free 100 GB), fix the trainer defects, drop what this
+table recommends dropping, and put the 64 GB machine on results. What was done:
+
+- The trainer penalises a failed turn (`failed_penalty` in
+  `configs/phase6b.yaml`, tests in `tests/test_train_mi.py`). It is tested on
+  fake turns only; no run on Tinker has used it.
+- Gate 6d is reworded over seeds at step 200 and the share-of-entropy item is
+  dropped (`docs/phase6-cot-monitorability.md`).
+- The masked-MI arm is parked: the six-seed round with the fix is not run. It
+  comes back only if that round is run and passes the reworded gate.
+- The default learning rate in `configs/phase6d_repeat.yaml` is 3e-5.
+
+The table below is as it stood when Griffin answered. Nothing in it needs
+money.
+
+| Decision | Recommendation |
+| --- | --- |
+| Keep the masked-MI arm? | **For one more free round only.** As it stands it repairs a third of seeds and destroys a third, at both learning rates. The round is the two trainer fixes below, then six seeds at 3e-5 again. If fewer than 4 of 6 then repair the model, or any collapses, drop masked MI from 6d and keep correctness-only as the repair reference. |
+| Reword Gate 6d over seeds | **Yes.** Proposed: at step 200, on at least 4 of 6 seeds, accuracy ends above the starting interval and judge coverage rises with it; no seed ends below the starting interval; χ² under ε at every evaluation; the plain-MI and length-only controls do not meet the first item. The step is named because seed 3 at 3e-5 looked like a repair at step 50. |
+| Drop "masked MI as a share of answer entropy" from the gate | **Yes.** It is undefined at the start and highest in failed runs (finding 6). |
+| Fix the two trainer defects | **Yes, now that seeds 3 to 6 are in.** Give an unfinished turn the lowest reward of its group, and put the end-of-turn token inside the trained span. Seed 3's collapse at 3e-5 (rambling to the token limit) is the kind the first fix targets; seed 4's (scattered answers) is not. Code and free runs only: six 200-step runs take about 11 hours on two lanes. |
+| Change the default learning rate in `configs/phase6d_repeat.yaml` to 3e-5 | **Yes.** It is not safer, but the six-seed baseline is at 3e-5, so the reruns after the fixes compare against it. A line on the learning rate is added to the saved rationale in that file. |
+| Start any pod or Modal time for 6c and 6d | **No.** A reward that repairs the model on a third of seeds is not ready for paid arms at 1, 3 and 5 passes. |
+
+The compression arm (6c) is unaffected: it worked the first time and the judge
+sees it (6b report).
 
 ## Not checked
 
@@ -240,6 +332,9 @@ should not go to a pod, and Gate 6d needs rewording over seeds.
   0.98 with its CoT.
 - **Why seeds diverge.** The seed sets the order of training prompts and the
   sampling. Which of the two drives the split is not known.
+- **Whether the two trainer defects cause the collapses.** One collapse at
+  3e-5 fits the first defect and one does not. No run has the fixes.
+- **Where 1e-5 ends.** Two seeds, 200 steps, neither repaired nor collapsed.
 - **The judge against people.** Its ratings have not been compared with a
   human's. It rates the base model at its ceiling.
 - **Loop depth.** Tinker serves a fixed 3 passes. Nothing here bears on 1

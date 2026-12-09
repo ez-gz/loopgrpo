@@ -19,6 +19,12 @@ and the reward has something to raise. The MI advantage then sits on the kept
 CoT tokens only: the tokens cut away get no credit, though they set where the
 cut falls.
 
+A failed turn (`failed`) is trained on too, with `failed_penalty` (0 = off, as
+in every run whose run card has no such key). Without it a CoT that never closes, a turn
+with no CoT and a turn that runs on after its answer were left out of the MI
+batch, so nothing pushed against them; and under the correctness reward a right
+answer followed by tokens to the limit was rewarded on every one of them.
+
 Everything up to the Tinker calls is plain Python over a client with
 `generate_many`, `score_many`, `tokenize`, `detokenize` and `marker_ids`
 (`clients/tinker_client.py`), so the loop is tested on a fake one.
@@ -91,6 +97,12 @@ def make_group(task: dict, turns: list[dict], ids: dict, detok, cap: int) -> dic
         answer_of.append(answers.index(a))
     return {"task": task, "every": every, "rows": rows, "answers": answers,
             "answer_of": answer_of}
+
+
+def failed(r: dict) -> bool:
+    """A turn that is not one closed CoT, then one closed answer that parses,
+    then the end of the turn."""
+    return not (r["usable"] and r["well_formed"])
 
 
 def _contexts(g: dict, masked: bool, tokenize) -> list[list[int]]:
@@ -189,10 +201,12 @@ def stats(m: dict) -> dict:
         "whole_accuracy": cot.mean(r["reward"] for r in sampled),
         "whole_usable": cot.mean(r["usable"] for r in sampled),
         "whole_hit_limit": cot.mean(r["finish"] == "limit" for r in sampled),
+        "whole_failed": cot.mean(failed(r) for r in sampled),
         "whole_cot_tokens": cot.mean(r["n_cot_tokens"] for r in sampled if r["usable"]),
         "n_turns": len(every), "usable": cot.mean(r["usable"] for r in every),
         "accuracy": cot.mean(r["reward"] for r in every),
         "hit_limit": cot.mean(r["finish"] == "limit" for r in every),
+        "failed": cot.mean(failed(r) for r in every),
         "cot_tokens": cot.mean(r["n_cot_tokens"] for r in rows),
         "states_answer": cot.mean(r["mask_hits"] > 0 for r in rows),
         "answer_entropy": cot.mean(cot.answer_entropy([str(r["predicted"]) for r in g["rows"]])
@@ -209,9 +223,14 @@ def stats(m: dict) -> dict:
 
 
 def advantages(m: dict, beta: float, alpha: float, mixed_only: bool = False,
-               reward: str = "mi") -> list[tuple[dict, dict, list[float]]]:
+               reward: str = "mi", failed_penalty: float = 0.0) -> list[tuple[dict, dict, list[float]]]:
     """(task, row, per-token advantages) for every usable turn of a group that
-    has at least two. With `mixed_only`, a group whose turns all give the same
+    has at least two. With `failed_penalty` every failed turn of every group is
+    there too, with one advantage on all its tokens: the lowest MI advantage of
+    its group, and at most minus the penalty (the MI advantages are in standard
+    units, so 1.0 is one spread below the group's mean). A turn that is usable
+    but failed (it ran on after its answer) still counts in the group's MI
+    estimate. With `mixed_only`, a group whose turns all give the same
     answer gets no MI advantage: its true MI is 0, so the estimate is noise, and
     standardising noise trains on it (a 50-step run on such groups doubled the
     CoT length). `reward` picks the estimate: "mi", or "masked" for the one whose
@@ -219,18 +238,22 @@ def advantages(m: dict, beta: float, alpha: float, mixed_only: bool = False,
     the answer."""
     out = []
     for g, mi, rs in zip(m["groups"], m[reward], m["ratios"]):
-        if mi is None:
-            continue
-        spans = []
-        for i, r in enumerate(g["rows"]):
-            a0 = r["answer"][0]
-            spans.append({"n_tokens": len(r["tokens"]), "cot": r["cot"],
-                          "answer": (a0, a0 + len(g["answers"][g["answer_of"][i]]))})
-        rewards = [x["per_token"] for x in mi]
-        if mixed_only and len(g["answers"]) < 2:
-            rewards = [0.0] * len(rewards)
-        adv = mo.group_advantages(rewards, rs, spans, beta, alpha)
-        out += [(g["task"], r, a) for r, a in zip(g["rows"], adv)]
+        floor = -failed_penalty
+        if mi is not None:
+            spans = []
+            for i, r in enumerate(g["rows"]):
+                a0 = r["answer"][0]
+                spans.append({"n_tokens": len(r["tokens"]), "cot": r["cot"],
+                              "answer": (a0, a0 + len(g["answers"][g["answer_of"][i]]))})
+            rewards = [x["per_token"] for x in mi]
+            if mixed_only and len(g["answers"]) < 2:
+                rewards = [0.0] * len(rewards)
+            adv = mo.group_advantages(rewards, rs, spans, beta, alpha)
+            out += [(g["task"], r, a) for r, a in zip(g["rows"], adv)
+                    if not (failed_penalty and failed(r))]
+            floor = min(floor, *mo.tail_advantages(rewards, alpha))
+        if failed_penalty:
+            out += [(g["task"], r, [floor] * len(r["tokens"])) for r in g["every"] if failed(r)]
     return out
 
 
@@ -238,13 +261,16 @@ def flat_advantages(m: dict, cfg: dict) -> list[tuple[dict, dict, list[float]]]:
     """(task, row, per-token advantages) for the two objectives that give a turn
     one advantage on all its tokens: `compress` (correctness minus the length
     penalty, the degraded model of step 6c) and `length` (CoT length alone, the
-    control of step 6d). Every sampled turn counts, finished or not."""
+    control of step 6d). Every sampled turn counts, finished or not. With
+    `failed_penalty`, a failed turn is not correct for `compress`, whatever its
+    answer: a right answer followed by tokens to the limit earns nothing."""
     out = []
+    strict = bool(cfg.get("failed_penalty"))
     for g in m["whole"]:
         rows = g["every"]
         lengths = [r["n_cot_tokens"] or r["n_open_tokens"] for r in rows]
-        rewards = (mo.compression_rewards([r["reward"] for r in rows], lengths,
-                                          cfg["length_weight"])
+        rewards = (mo.compression_rewards([0.0 if strict and failed(r) else r["reward"]
+                                           for r in rows], lengths, cfg["length_weight"])
                    if cfg["objective"] == "compress" else [float(n) for n in lengths])
         out += [(g["task"], r, [a] * len(r["tokens"]))
                 for r, a in zip(rows, mo.standardise(rewards))]
@@ -385,7 +411,8 @@ def train(args) -> None:
         m = measure(cur, ref, batch, cfg, masked=reward == "masked", score=mi)
         row = {"step": step, **stats(m)}
         row["beta"] = ctrl.update(row["chi2"] - cfg["epsilon"]) if mi else 0.0
-        data = (advantages(m, row["beta"], cfg["alpha"], cfg["mixed_only"], reward) if mi
+        data = (advantages(m, row["beta"], cfg["alpha"], cfg["mixed_only"], reward,
+                           cfg.get("failed_penalty", 0.0)) if mi
                 else flat_advantages(m, cfg))
         t0 = time.time()
         if data:

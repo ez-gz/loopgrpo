@@ -56,6 +56,14 @@ phase6a_cut_p5|CONFIG=configs/phase6a_mix.yaml BANKS=recheck_v2,sudoku LIMIT=3 P
 phase6a_roll_p1|CONFIG=configs/phase6a_cuts.yaml STAGES=rollouts PASSES=1 EXAMPLES=300 scripts/phase6a.sh 6a
 phase6a_roll_p3|CONFIG=configs/phase6a_cuts.yaml STAGES=rollouts PASSES=3 EXAMPLES=300 scripts/phase6a.sh 6a
 phase6a_roll_p5|CONFIG=configs/phase6a_cuts.yaml STAGES=rollouts PASSES=5 EXAMPLES=300 scripts/phase6a.sh 6a
+# Added 2026-12-08 (Griffin: fire off next steps, results first). Who does the work, the
+# CoT or the passes that read it? At each pass count, answer after the cut CoTs the other two
+# pass counts wrote (answers only, 16 to 32 tokens each): accuracy by writer, reader and
+# share of CoT shown. Needs all three rollout jobs above. About 1, 2 and 5 hours. Every
+# summary from here on also writes items.csv (per prompt, numbers only).
+phase6a_read_p1|CONFIG=configs/phase6a_cuts.yaml STAGES=readers PASSES=1 scripts/phase6a.sh 6a
+phase6a_read_p3|CONFIG=configs/phase6a_cuts.yaml STAGES=readers PASSES=3 scripts/phase6a.sh 6a
+phase6a_read_p5|CONFIG=configs/phase6a_cuts.yaml STAGES=readers PASSES=5 scripts/phase6a.sh 6a
 # Then the cross-scoring for MI, masked MI, the shuffled control and causal use. About 1, 1.5
 # and 2.5 hours.
 phase6a_score_p3|CONFIG=configs/phase6a_cuts.yaml STAGES=score PASSES=3 scripts/phase6a.sh 6a
@@ -65,3 +73,13 @@ phase6a_score_p5|CONFIG=configs/phase6a_cuts.yaml STAGES=score PASSES=5 scripts/
 # credential on this machine, JUDGE=tinker does it on the free Inkling 2 Mini in well under
 # an hour and frees the machine; the line is changed here before it is reached if so.
 phase6a_judge|CONFIG=configs/phase6a_cuts.yaml STAGES=judge scripts/phase6a.sh 6a
+# Added 2026-12-08. A second set of 24 prompts (configs/phase6a_cuts_b.yaml: the same rungs,
+# other problems) into its own run directory, rollouts and readers only: the differences
+# between pass counts are the result, and over 24 prompts their intervals are wide. About 13
+# hours of rollouts and 8 of readers.
+phase6a_b_roll_p1|CONFIG=configs/phase6a_cuts_b.yaml STAGES=rollouts PASSES=1 EXAMPLES=300 scripts/phase6a.sh 6a_b
+phase6a_b_roll_p3|CONFIG=configs/phase6a_cuts_b.yaml STAGES=rollouts PASSES=3 EXAMPLES=300 scripts/phase6a.sh 6a_b
+phase6a_b_roll_p5|CONFIG=configs/phase6a_cuts_b.yaml STAGES=rollouts PASSES=5 EXAMPLES=300 scripts/phase6a.sh 6a_b
+phase6a_b_read_p1|CONFIG=configs/phase6a_cuts_b.yaml STAGES=readers PASSES=1 scripts/phase6a.sh 6a_b
+phase6a_b_read_p3|CONFIG=configs/phase6a_cuts_b.yaml STAGES=readers PASSES=3 scripts/phase6a.sh 6a_b
+phase6a_b_read_p5|CONFIG=configs/phase6a_cuts_b.yaml STAGES=readers PASSES=5 scripts/phase6a.sh 6a_b
