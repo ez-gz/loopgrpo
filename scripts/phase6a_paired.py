@@ -130,5 +130,24 @@ def main(paths):
                 print(f"  writer {writer}, {cut[3:]}% shown, reader {b} - {a}  {fmt(d)}  prompts={len(items)}")
 
 
+def against(base, other):
+    """The same conditions in two runs (say, sampled through the prompt cache and with
+    it off): accuracy in each and the paired difference, per condition and pass count."""
+    a, b, rng = load([base]), load([other]), random.Random(0)
+    print(f"accuracy in {other} minus accuracy in {base}, same prompts")
+    for key in sorted(set(a) & set(b), key=lambda k: (k[1], k[0])):
+        items = sorted(set(a[key]) & set(b[key]))
+        if not items or not key[0].startswith("cut"):
+            continue
+        d = boot(items, lambda s: mean([b[key][i] - a[key][i] for i in s]), rng)
+        changed = sum(a[key][i] != b[key][i] for i in items)
+        print(f"  p{key[1]} {key[0]}: {mean([a[key][i] for i in items]):.3f} -> "
+              f"{mean([b[key][i] for i in items]):.3f}  {fmt(d)}  prompts={len(items)}, "
+              f"{changed} with a different count right")
+
+
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    if sys.argv[1] == "--against":  # --against <other items.csv> <base items.csv>
+        against(sys.argv[3], sys.argv[2])
+    else:
+        main(sys.argv[1:])
