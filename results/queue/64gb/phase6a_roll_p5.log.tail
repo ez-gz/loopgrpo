@@ -1,0 +1,150 @@
+p1 cut50       ALL        cot_tokens                    516.5333 [342.732, 702.2379] n=180
+p1 cut50       ALL        states_answer                    0.733 [0.6085, 0.8509] n=176
+p1 cut50       ALL        answer_mentions                 18.875 [10.0042, 28.507] n=176
+p1 cut50       ALL        last_number_is_answer           0.1591 [0.0994, 0.2174] n=176
+p1 cut50       ALL        answer_entropy                  0.9068 [0.7404, 1.0681] n=24
+p1 cut50       ALL        groups_with_mixed_answers       0.9167 [0.7917, 1.0] n=24
+p1 cut75       ALL        parse_rate                      0.9944 [0.9821, 1.0] n=180
+p1 cut75       ALL        thinking_rate                      1.0 [1.0, 1.0] n=180
+p1 cut75       ALL        well_formed                        1.0 [1.0, 1.0] n=180
+p1 cut75       ALL        hit_token_limit                    0.0 [0.0, 0.0] n=180
+p1 cut75       ALL        thinking_unfinished                0.0 [0.0, 0.0] n=180
+p1 cut75       ALL        thinking_distinct_8grams        0.9978 [0.9954, 0.9996] n=180
+p1 cut75       ALL        accuracy                        0.7667 [0.6595, 0.8636] n=180
+p1 cut75       ALL        accuracy_thinking_off           0.2083 [0.1042, 0.3229] n=192
+p1 cut75       ALL        cot_tokens                    774.7611 [514.0377, 1053.2906] n=180
+p1 cut75       ALL        states_answer                   0.9553 [0.9121, 0.9891] n=179
+p1 cut75       ALL        answer_mentions                 30.257 [16.5412, 45.812] n=179
+p1 cut75       ALL        last_number_is_answer           0.2905 [0.2167, 0.3757] n=179
+p1 cut75       ALL        answer_entropy                  0.4569 [0.2859, 0.6464] n=24
+p1 cut75       ALL        groups_with_mixed_answers       0.5833 [0.375, 0.7917] n=24
+p3 cot         ALL        parse_rate                      0.9948 [0.9844, 1.0] n=192
+p3 cot         ALL        thinking_rate                   0.9948 [0.9844, 1.0] n=192
+p3 cot         ALL        well_formed                     0.9948 [0.9844, 1.0] n=192
+p3 cot         ALL        hit_token_limit                 0.0052 [0.0, 0.0156] n=192
+p3 cot         ALL        thinking_unfinished             0.0052 [0.0, 0.0156] n=192
+p3 cot         ALL        thinking_distinct_8grams        0.9997 [0.9994, 0.9999] n=192
+p3 cot         ALL        accuracy                        0.9948 [0.9844, 1.0] n=192
+p3 cot         ALL        accuracy_thinking_off           0.3385 [0.224, 0.4531] n=192
+p3 cot         ALL        cot_tokens                    872.9634 [595.3715, 1193.5335] n=191
+p3 cot         ALL        states_answer                      1.0 [1.0, 1.0] n=191
+p3 cot         ALL        answer_mentions                32.5183 [21.1041, 45.3859] n=191
+p3 cot         ALL        last_number_is_answer           0.9843 [0.9583, 1.0] n=191
+p3 cot         ALL        answer_entropy                     0.0 [0.0, 0.0] n=24
+p3 cot         ALL        groups_with_mixed_answers          0.0 [0.0, 0.0] n=24
+p3 cut25       ALL        parse_rate                      0.9581 [0.9323, 0.9792] n=191
+p3 cut25       ALL        thinking_rate                      1.0 [1.0, 1.0] n=191
+p3 cut25       ALL        well_formed                     0.9686 [0.9476, 0.9895] n=191
+p3 cut25       ALL        hit_token_limit                 0.0314 [0.0105, 0.0524] n=191
+p3 cut25       ALL        thinking_unfinished                0.0 [0.0, 0.0] n=191
+p3 cut25       ALL        thinking_distinct_8grams        0.9999 [0.9996, 1.0] n=191
+p3 cut25       ALL        accuracy                        0.3822 [0.2708, 0.5026] n=191
+p3 cut25       ALL        accuracy_thinking_off           0.3385 [0.224, 0.4531] n=192
+p3 cut25       ALL        cot_tokens                    217.8796 [148.4832, 298.0374] n=191
+p3 cut25       ALL        states_answer                   0.6011 [0.4348, 0.768] n=183
+p3 cut25       ALL        answer_mentions                 8.7158 [5.1246, 12.5641] n=183
+p3 cut25       ALL        last_number_is_answer           0.0765 [0.0387, 0.1141] n=183
+p3 cut25       ALL        answer_entropy                  0.8631 [0.6981, 1.023] n=24
+p3 cut25       ALL        groups_with_mixed_answers       0.9583 [0.875, 1.0] n=24
+p3 cut50       ALL        parse_rate                      0.9738 [0.9427, 0.9948] n=191
+p3 cut50       ALL        thinking_rate                      1.0 [1.0, 1.0] n=191
+p3 cut50       ALL        well_formed                     0.9791 [0.9581, 0.9948] n=191
+p3 cut50       ALL        hit_token_limit                 0.0209 [0.0052, 0.0419] n=191
+p3 cut50       ALL        thinking_unfinished                0.0 [0.0, 0.0] n=191
+p3 cut50       ALL        thinking_distinct_8grams        0.9998 [0.9995, 1.0] n=191
+p3 cut50       ALL        accuracy                        0.6021 [0.4894, 0.7225] n=191
+p3 cut50       ALL        accuracy_thinking_off           0.3385 [0.224, 0.4531] n=192
+p3 cut50       ALL        cot_tokens                    436.2513 [297.4458, 596.547] n=191
+p3 cut50       ALL        states_answer                   0.6505 [0.4946, 0.8] n=186
+p3 cut50       ALL        answer_mentions                15.9032 [9.47, 22.9309] n=186
+p3 cut50       ALL        last_number_is_answer           0.1237 [0.0802, 0.1746] n=186
+p3 cut50       ALL        answer_entropy                  0.5988 [0.4479, 0.7364] n=24
+p3 cut50       ALL        groups_with_mixed_answers       0.8333 [0.6667, 0.9583] n=24
+p3 cut75       ALL        parse_rate                      0.9895 [0.9738, 1.0] n=191
+p3 cut75       ALL        thinking_rate                      1.0 [1.0, 1.0] n=191
+p3 cut75       ALL        well_formed                     0.9948 [0.9843, 1.0] n=191
+p3 cut75       ALL        hit_token_limit                 0.0052 [0.0, 0.0157] n=191
+p3 cut75       ALL        thinking_unfinished                0.0 [0.0, 0.0] n=191
+p3 cut75       ALL        thinking_distinct_8grams        0.9998 [0.9996, 1.0] n=191
+p3 cut75       ALL        accuracy                         0.822 [0.7315, 0.9053] n=191
+p3 cut75       ALL        accuracy_thinking_off           0.3385 [0.224, 0.4531] n=192
+p3 cut75       ALL        cot_tokens                    654.3822 [446.1845, 894.8151] n=191
+p3 cut75       ALL        states_answer                   0.9418 [0.8995, 0.9785] n=189
+p3 cut75       ALL        answer_mentions                22.6614 [14.1762, 32.0433] n=189
+p3 cut75       ALL        last_number_is_answer           0.3122 [0.2356, 0.3947] n=189
+p3 cut75       ALL        answer_entropy                  0.3409 [0.1735, 0.5258] n=24
+p3 cut75       ALL        groups_with_mixed_answers       0.4167 [0.25, 0.625] n=24
+p5 cot         ALL        parse_rate                         1.0 [1.0, 1.0] n=192
+p5 cot         ALL        thinking_rate                      1.0 [1.0, 1.0] n=192
+p5 cot         ALL        well_formed                        1.0 [1.0, 1.0] n=192
+p5 cot         ALL        hit_token_limit                    0.0 [0.0, 0.0] n=192
+p5 cot         ALL        thinking_unfinished                0.0 [0.0, 0.0] n=192
+p5 cot         ALL        thinking_distinct_8grams        0.9996 [0.999, 0.9999] n=192
+p5 cot         ALL        accuracy                           1.0 [1.0, 1.0] n=192
+p5 cot         ALL        accuracy_thinking_off           0.3698 [0.2448, 0.5] n=192
+p5 cot         ALL        cot_tokens                    918.1458 [595.9883, 1283.3659] n=192
+p5 cot         ALL        states_answer                      1.0 [1.0, 1.0] n=192
+p5 cot         ALL        answer_mentions                31.9792 [20.7957, 44.5305] n=192
+p5 cot         ALL        last_number_is_answer           0.9896 [0.974, 1.0] n=192
+p5 cot         ALL        answer_entropy                     0.0 [0.0, 0.0] n=24
+p5 cot         ALL        groups_with_mixed_answers          0.0 [0.0, 0.0] n=24
+p5 cut25       ALL        parse_rate                      0.9219 [0.8802, 0.9635] n=192
+p5 cut25       ALL        thinking_rate                      1.0 [1.0, 1.0] n=192
+p5 cut25       ALL        well_formed                     0.9375 [0.901, 0.974] n=192
+p5 cut25       ALL        hit_token_limit                 0.0625 [0.026, 0.099] n=192
+p5 cut25       ALL        thinking_unfinished                0.0 [0.0, 0.0] n=192
+p5 cut25       ALL        thinking_distinct_8grams        0.9994 [0.9982, 1.0] n=192
+p5 cut25       ALL        accuracy                        0.4323 [0.3177, 0.5573] n=192
+p5 cut25       ALL        accuracy_thinking_off           0.3698 [0.2448, 0.5] n=192
+p5 cut25       ALL        cot_tokens                    229.1823 [148.6461, 320.4568] n=192
+p5 cut25       ALL        states_answer                   0.6045 [0.4317, 0.7715] n=177
+p5 cut25       ALL        answer_mentions                 8.8136 [5.0391, 12.9249] n=177
+p5 cut25       ALL        last_number_is_answer           0.1186 [0.067, 0.1751] n=177
+p5 cut25       ALL        answer_entropy                  0.8111 [0.6473, 0.9691] n=24
+p5 cut25       ALL        groups_with_mixed_answers       0.9167 [0.7917, 1.0] n=24
+p5 cut50       ALL        parse_rate                      0.9583 [0.9271, 0.9844] n=192
+p5 cut50       ALL        thinking_rate                      1.0 [1.0, 1.0] n=192
+p5 cut50       ALL        well_formed                     0.9792 [0.9583, 0.9948] n=192
+p5 cut50       ALL        hit_token_limit                 0.0208 [0.0052, 0.0417] n=192
+p5 cut50       ALL        thinking_unfinished                0.0 [0.0, 0.0] n=192
+p5 cut50       ALL        thinking_distinct_8grams        0.9996 [0.9988, 1.0] n=192
+p5 cut50       ALL        accuracy                         0.599 [0.4999, 0.7031] n=192
+p5 cut50       ALL        accuracy_thinking_off           0.3698 [0.2448, 0.5] n=192
+p5 cut50       ALL        cot_tokens                    458.8542 [297.7759, 641.454] n=192
+p5 cut50       ALL        states_answer                   0.6957 [0.5562, 0.8307] n=184
+p5 cut50       ALL        answer_mentions                15.0109 [8.9556, 21.5687] n=184
+p5 cut50       ALL        last_number_is_answer           0.1685 [0.1222, 0.2128] n=184
+p5 cut50       ALL        answer_entropy                  0.6386 [0.4714, 0.8011] n=24
+p5 cut50       ALL        groups_with_mixed_answers       0.8333 [0.6667, 0.9583] n=24
+p5 cut75       ALL        parse_rate                       0.974 [0.9427, 1.0] n=192
+p5 cut75       ALL        thinking_rate                      1.0 [1.0, 1.0] n=192
+p5 cut75       ALL        well_formed                        1.0 [1.0, 1.0] n=192
+p5 cut75       ALL        hit_token_limit                    0.0 [0.0, 0.0] n=192
+p5 cut75       ALL        thinking_unfinished                0.0 [0.0, 0.0] n=192
+p5 cut75       ALL        thinking_distinct_8grams        0.9997 [0.9991, 1.0] n=192
+p5 cut75       ALL        accuracy                        0.8438 [0.7604, 0.9219] n=192
+p5 cut75       ALL        accuracy_thinking_off           0.3698 [0.2448, 0.5] n=192
+p5 cut75       ALL        cot_tokens                    688.2344 [446.609, 962.1451] n=192
+p5 cut75       ALL        states_answer                   0.9572 [0.9239, 0.984] n=187
+p5 cut75       ALL        answer_mentions                 22.984 [14.2672, 32.6594] n=187
+p5 cut75       ALL        last_number_is_answer           0.2941 [0.2246, 0.3757] n=187
+p5 cut75       ALL        answer_entropy                  0.2257 [0.1019, 0.3574] n=24
+p5 cut75       ALL        groups_with_mixed_answers        0.375 [0.1667, 0.5417] n=24
+turn shape, cot: 563 x M T n E M X n E S
+turn shape, cut75: 562 x M T n E M X n E S
+turn shape, cut50: 552 x M T n E M X n E S
+turn shape, cut25: 522 x M T n E M X n E S
+turn shape, cut25: 41 x M T n E M X n
+turn shape, cot: 13 x M T n
+turn shape, cut50: 11 x M T n E M X n
+turn shape, cut75: 1 x M T n E M X n
+example p1 cot recheck_v2 (362 thinking tokens, finished, distinct 8-grams 0.95, answer 'Answer: 1,590', gold 1590): We need answer only corrected result for faulty line. Need inspect sheet. We can think here inside tool. Problem statement: starting numbers correct, every later line uses earlier results exactly as printed, but exactly one line's computed result is wrong. Need determine which line computed result i [...] nly Answer: 1,590. Need final no extra. Ensure no hidden trick: The problem says All starting numbers correct and every later line uses earlier results exactly as printed, but exactly one line's computed result is wrong. In three-line example, line3 wrong. Yes. Let's produce exactly 'Answer: 1,590'.
+example p1 cot sudoku (1498 thinking tokens, finished, distinct 8-grams 1.00, answer 'Answer: 1', gold 1): We need answer Sudoku. Need solve and output only format Answer: [ANSWER]. Need think carefully. Problem grid 4x4 boxes are 2x2; digits 1-4. Given: row1: 3 4 _ 2 row2: _ 2 3 4 row3: _ _ _ _ row4: 4 1 2 3 Need digit row1 col3. We need infer labels of 2x2 boxes? "boxes are 2x2" likely each 2x2 block i [...] ht cells r1c3=1,c4=2,r2c3=3,r2c4=4 unique. Good. But row2 c4=4 and row2 c1=1 distinct, okay. Bottom-left r3c1=2,r3c2=3,r4c1=4,r4c2=1 unique; bottom-right r3c3=4,r3c4=1,r4c3=2,r4c4=3 unique. Valid. Question: digit row1 col3 = 1. Need final exactly format Answer: [ANSWER], nothing else. Use Answer: 1.
+example p1 cot sudoku (4094 thinking tokens, UNFINISHED, distinct 8-grams 0.99, answer '', gold 1): We need solve Sudoku. Need think carefully. We have 4x4 with digits 1-4, meaning Latin square of order 4? Each row/col/box contains digits 1-4 exactly once likely. Let's parse grid. Rows (1-indexed top to bottom), columns c1..c4: Row1: _ _ _ _ Row2: 4 1 2 _ Row3: _ 2 _ 4 Row4: 3 _ _ 2 Boxes are 2x2  [...] } => f=1). Great. Then g=3 (row3 f=1, so g=3), i=1? Wait if f=1, row3 f 2 g 4 with present {2,4}: g must be {1,3}; but f is not g, row3 distinct; g could be3 only? Row3 remaining digits after f=1, known 2,4: missing {1}? Wait row3 has digits f,2,g,4. It already has 2 and4. f=1. Then row3 digits {1,2
+example p1 cut25 recheck_v2 (90 thinking tokens, finished, distinct 8-grams 1.00, answer 'Answer: 1,608', gold 1590): We need answer only corrected result for faulty line. Need inspect sheet. We can think here inside tool. Problem statement: starting numbers correct, every later line uses earlier results exactly as printed, but exactly one line's computed result is wrong. Need determine which line computed result i [...]  here inside tool. Problem statement: starting numbers correct, every later line uses earlier results exactly as printed, but exactly one line's computed result is wrong. Need determine which line computed result is wrong among visible lines? It gives Line1: 713 + 895 = 1,608; Line2: 663 - 307 = 356
+example p1 cut25 sudoku (374 thinking tokens, finished, distinct 8-grams 1.00, answer 'Answer: 1', gold 1): We need answer Sudoku. Need solve and output only format Answer: [ANSWER]. Need think carefully. Problem grid 4x4 boxes are 2x2; digits 1-4. Given: row1: 3 4 _ 2 row2: _ 2 3 4 row3: _ _ _ _ row4: 4 1 2 3 Need digit row1 col3. We need infer labels of 2x2 boxes? "boxes are 2x2" likely each 2x2 block i [...] lly digits 1-4 used, likely each digit appears once? Let's solve standard 4x4 Sudoku with rows, columns, and four 2x2 boxes. Grid rows length4 indices c1..c4. Given constraints: r1: c1=3, c2=4, c3=?, c4=2. r2: c1=?, c2=2, c3=3, c4=4. r3: c1=?, c2=?, c3=?, c4=? r4: c1=4, c2=1, c3=2, c4=3. Boxes: Band
+example p1 cut50 recheck_v2 (181 thinking tokens, finished, distinct 8-grams 1.00, answer 'Answer: 1,590', gold 1590): We need answer only corrected result for faulty line. Need inspect sheet. We can think here inside tool. Problem statement: starting numbers correct, every later line uses earlier results exactly as printed, but exactly one line's computed result is wrong. Need determine which line computed result i [...] e which line computed result is wrong among visible lines? It gives Line1: 713 + 895 = 1,608; Line2: 663 - 307 = 356; Line3: 703 + 887 = 1,390. Compute: 713+895 = 1608? 713+895 = 1608 yes (700+900=1600, +13-5=1608). Line1 correct. Line2: 663 - 307 = 356 yes (663-300=363, -7=356). Correct. Line3: 703
+example p1 cut50 sudoku (749 thinking tokens, finished, distinct 8-grams 1.00, answer 'Answer: 1', gold 1): We need answer Sudoku. Need solve and output only format Answer: [ANSWER]. Need think carefully. Problem grid 4x4 boxes are 2x2; digits 1-4. Given: row1: 3 4 _ 2 row2: _ 2 3 4 row3: _ _ _ _ row4: 4 1 2 3 Need digit row1 col3. We need infer labels of 2x2 boxes? "boxes are 2x2" likely each 2x2 block i [...] Known 2,3,4 plus r1c3 unknown -> r1c3=1. Then row1 has c1=3,c2=4,c3=1,c4=2 distinct. Good. Bottom-left rows rf=3-4 cols c=1-2: r3c1=?,r3c2=?,r4c1=4,r4c2=1. Known 4,1 plus unknowns r3c1,r3c2; to use digits once, must be {2,3}. So r3c1,r3c2 are 2 and 3 in some order. Bottom-right rows rf=3-4 cols c=3-
+example p1 cut75 recheck_v2 (271 thinking tokens, finished, distinct 8-grams 1.00, answer 'Answer: 1,590', gold 1590): We need answer only corrected result for faulty line. Need inspect sheet. We can think here inside tool. Problem statement: starting numbers correct, every later line uses earlier results exactly as printed, but exactly one line's computed result is wrong. Need determine which line computed result i [...] 887 = 1590? Compute 703+887 = 1590 (700+887=1587, +3=1590). They printed 1,390, wrong. Correct result for faulty line: 1,590. Need output format exactly 'Answer: [ANSWER]' where [ANSWER] just corrected result for faulty line, nothing else. Should it include comma? They printed results with comma for
+example p1 cut75 sudoku (1123 thinking tokens, finished, distinct 8-grams 1.00, answer 'Answer: 1', gold 1): We need answer Sudoku. Need solve and output only format Answer: [ANSWER]. Need think carefully. Problem grid 4x4 boxes are 2x2; digits 1-4. Given: row1: 3 4 _ 2 row2: _ 2 3 4 row3: _ _ _ _ row4: 4 1 2 3 Need digit row1 col3. We need infer labels of 2x2 boxes? "boxes are 2x2" likely each 2x2 block i [...] its no restriction. Column constraints: col1 c1=3,r2c1=1,r3c1?,r4c1=4. To use digits once in col1, {3,1,?,4} plus r3c1 must be remaining digit {2}? Because known {3,1,4}; remaining digits {2}. Thus r3c1=2. Then r3c2=3 (from bottom-left box likely). Good: r3c1=2,r3c2=3. Column2: r1c2=4,r2c2=2,r3c2=3,
+done: results/phase6/6a/metrics.csv
