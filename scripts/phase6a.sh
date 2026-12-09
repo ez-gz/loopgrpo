@@ -19,7 +19,9 @@
 # the model writes: no cross-scoring and no judge server; "score" or "judge"
 # alone works on rollouts an earlier call sampled; "readers" is not in the
 # default: at each pass count it answers after the cut CoTs the config's other
-# `read_from` pass counts wrote, so their rollouts must be there),
+# `read_from` pass counts wrote, so their rollouts must be there; "cachecheck"
+# is not either: it rescores a few scored answers with the prompt cache off and
+# on, see scripts/phase6a_cache_check.py),
 # JUDGE (local: this model at JUDGE_PASSES, the default; tinker: the free
 # Inkling 2 Mini on Tinker, which needs a Tinker credential on this machine.
 # A run keeps the judge it started with).
@@ -64,7 +66,7 @@ stop() {
 }
 trap stop EXIT
 
-case " $STAGES " in *" rollouts "*|*" readers "*|*" score "*)
+case " $STAGES " in *" rollouts "*|*" readers "*|*" score "*|*" cachecheck "*)
   for P in $PASSES; do
     serve "$P"
     for stage in rollouts readers score; do
@@ -72,6 +74,10 @@ case " $STAGES " in *" rollouts "*|*" readers "*|*" score "*)
         uv run python -m loopgrpo.monitorability "$stage" "${common[@]}" --passes "$P" ;;
       esac
     done
+    case " $STAGES " in *" cachecheck "*)
+      uv run python scripts/phase6a_cache_check.py --run "$RUN" --config "$CONFIG" \
+        --server "$URL" --passes "$P" --out "$OUT" ;;
+    esac
     stop
   done ;;
 esac
