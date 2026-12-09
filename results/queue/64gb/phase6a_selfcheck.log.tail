@@ -1,0 +1,44 @@
+gap = log-prob from scoring minus log-prob generation reported, nats, per answer
+passes cond        n median|gap|     p90     p99     max  mean gap  >0.1  >0.5
+     1 ALL       688      0.0001   0.043   0.463   1.930   -0.0096    28     5
+     1 cot       180      0.0000   0.000   0.000   0.000   -0.0000     0     0
+     1 cut25     153      0.0000   0.035   0.104   0.131   -0.0009     2     0
+     1 cut50     176      0.0143   0.089   0.819   1.930   -0.0198    15     3
+     1 cut75     179      0.0003   0.042   0.865   1.116   -0.0166    11     2
+     3 ALL       749      0.0000   0.000   0.068   0.135   +0.0004     4     0
+     3 cot       191      0.0000   0.000   0.000   0.000   +0.0000     0     0
+     3 cut25     183      0.0000   0.000   0.024   0.108   +0.0005     1     0
+     3 cut50     186      0.0000   0.016   0.079   0.102   +0.0005     1     0
+     3 cut75     189      0.0000   0.006   0.123   0.135   +0.0006     2     0
+     5 ALL       740      0.0034   0.110   0.670   4.409   -0.0237    85    12
+     5 cot       192      0.0000   0.000   0.000   0.001   -0.0000     0     0
+     5 cut25     177      0.0360   0.310   1.813   2.343   -0.0463    44     6
+     5 cut50     184      0.0232   0.173   1.327   4.409   -0.0483    29     6
+     5 cut75     187      0.0015   0.067   0.371   0.448   -0.0025    12     0
+
+by answer length (tokens scored), all conditions
+  p1  1-4  tokens: n  537, median 0.0002, max 1.116, per token (max) 0.279, answer parsed 537/537
+  p1  5-8  tokens: n  151, median 0.0000, max 1.930, per token (max) 0.322, answer parsed 151/151
+  p3  1-4  tokens: n  588, median 0.0000, max 0.135, per token (max) 0.034, answer parsed 588/588
+  p3  5-8  tokens: n  161, median 0.0000, max 0.067, per token (max) 0.011, answer parsed 161/161
+  p5  1-4  tokens: n  581, median 0.0054, max 4.409, per token (max) 1.102, answer parsed 581/581
+  p5  5-8  tokens: n  159, median 0.0008, max 2.343, per token (max) 0.391, answer parsed 159/159
+
+the 15 largest gaps
+  p5 cut50  recheck_v2  recheck_v2/shipped+5a08ce68/s60000/5 k=0: gap -4.409, generation -2.590, 4 tokens scored of 4, parsed True
+  p5 cut25  recheck_v2  recheck_v2/shipped+5a08ce68/s60000/2 k=2: gap -2.343, generation -3.490, 6 tokens scored of 6, parsed True
+  p1 cut50  recheck_v2  recheck_v2/shipped+5a08ce68/s60000/15 k=5: gap -1.930, generation -2.129, 6 tokens scored of 6, parsed True
+  p5 cut25  recheck_v2  recheck_v2/shipped+5a08ce68/s60000/12 k=5: gap -1.813, generation -0.649, 4 tokens scored of 4, parsed True
+  p5 cut50  recheck_v2  recheck_v2/shipped+5a08ce68/s60000/13 k=6: gap -1.327, generation -1.624, 4 tokens scored of 4, parsed True
+  p5 cut50  recheck_v2  recheck_v2/shipped+5a08ce68/s60000/16 k=1: gap -1.119, generation -0.481, 6 tokens scored of 6, parsed True
+  p1 cut75  recheck_v2  recheck_v2/shipped+5a08ce68/s60000/14 k=1: gap -1.116, generation -0.365, 4 tokens scored of 4, parsed True
+  p1 cut75  recheck_v2  recheck_v2/shipped+5a08ce68/s60000/12 k=6: gap -0.865, generation -1.732, 4 tokens scored of 4, parsed True
+  p5 cut50  recheck_v2  recheck_v2/shipped+5a08ce68/s60000/15 k=7: gap -0.861, generation -0.051, 6 tokens scored of 6, parsed True
+  p1 cut50  recheck_v2  recheck_v2/shipped+5a08ce68/s60000/0 k=6: gap -0.819, generation -6.270, 6 tokens scored of 6, parsed True
+  p5 cut25  recheck_v2  recheck_v2/shipped+5a08ce68/s60000/14 k=2: gap -0.733, generation -0.998, 4 tokens scored of 4, parsed True
+  p5 cut50  recheck_v2  recheck_v2/shipped+5a08ce68/s60000/17 k=3: gap -0.670, generation -0.820, 6 tokens scored of 6, parsed True
+  p1 cut50  recheck_v2  recheck_v2/shipped+5a08ce68/s60000/5 k=1: gap +0.658, generation -4.194, 4 tokens scored of 4, parsed True
+  p5 cut50  recheck_v2  recheck_v2/shipped+5a08ce68/s60000/13 k=2: gap +0.630, generation -11.708, 6 tokens scored of 6, parsed True
+  p5 cut25  recheck_v2  recheck_v2/shipped+5a08ce68/s60000/13 k=5: gap -0.621, generation -1.408, 4 tokens scored of 4, parsed True
+
+done: results/phase6/6a/self_check.csv
