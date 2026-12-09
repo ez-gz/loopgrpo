@@ -6,12 +6,14 @@ Every pass count answered the same prompts, so a difference between pass counts
 is taken prompt by prompt and its 95% interval comes from resampling prompts.
 Several files are pooled (a second prompt set is more prompts, not a new arm).
 
-Prints three tables:
+Prints four tables (the fourth holds the text fixed and varies who reads it:
+what more passes add when the visible reasoning is the same):
   1. accuracy difference between pass counts at each share of the CoT shown;
   2. the share of the CoT's gain over thinking-off that each cut keeps, per pass
      count, and the difference in that share between pass counts;
   3. a reader's accuracy on another pass count's CoT minus its accuracy on its
-     own, at the same share shown.
+     own, at the same share shown;
+  4. one pass count's CoTs read at a deeper pass count minus a shallower one.
 """
 from __future__ import annotations
 
@@ -112,6 +114,20 @@ def main(paths):
             continue
         d = boot(items, lambda s: mean([acc[(cond, p)][i] - acc[own][i] for i in s]), rng)
         print(f"  reader {p}, writer {writer}, {cut}% shown  {fmt(d)}  prompts={len(items)}")
+
+    def read(writer, reader, cut):
+        return (cut, reader) if writer == reader else (f"w{writer}{cut}", reader)
+
+    print("4. the same CoTs read at the deeper pass count minus the shallower")
+    for cut in CUTS:
+        for writer in passes:
+            for a, b in pairs:
+                ka, kb = read(writer, a, cut), read(writer, b, cut)
+                items = common(ka, kb)
+                if not items:
+                    continue
+                d = boot(items, lambda s: mean([acc[kb][i] - acc[ka][i] for i in s]), rng)
+                print(f"  writer {writer}, {cut[3:]}% shown, reader {b} - {a}  {fmt(d)}  prompts={len(items)}")
 
 
 if __name__ == "__main__":
