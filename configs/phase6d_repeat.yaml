@@ -18,13 +18,18 @@
 # - A prompt whose samples all give one answer has a true MI of 0. Its estimate is noise,
 #   and standardising noise trains on it: 50 steps of that doubled the CoT length. With
 #   mixed_only such a prompt gets no MI advantage.
+#
+# Learning rate (results/phase6/6d_repeat.md finding 7): at 1e-4 and at 3e-5 two of six
+# seeds repair the compressed model and two collapse; the lower rate only delays the
+# collapse. 3e-5 is the default because the six-seed, 200-step baseline is at 3e-5, so a
+# rerun compares against it. It is not a safe setting.
 base: phase6b.yaml
 name: phase6d_repeat
 init_from: runs/phase6/6c_compress/adapter.json
 mi_reward: masked
 mixed_only: true
-learning_rate: 1.0e-4
-samples_per_prompt: 16   # the paper's 4 x 16; the single runs used 8
+learning_rate: 3.0e-5
+samples_per_prompt: 16   # the paper's 4 x 16; the seed runs used 8 (--set samples_per_prompt=8)
 max_steps: 200
 eval_every: 25
 checkpoint_every: 50     # with checkpoint_ttl_days, for the judge

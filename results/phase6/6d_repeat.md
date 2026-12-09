@@ -295,7 +295,21 @@ checked. Eight more runs: masked MI for 200 steps at 8 samples, six seeds at
 
 ## Decisions for Griffin
 
-Nothing here needs money. Each row is a change to the plan or to free work.
+**Decided 2026-12-08.** Griffin: no more Tinker runs unless one is needed
+(storage is at 63 of the free 100 GB), fix the trainer defects, drop what this
+table recommends dropping, and put the 64 GB machine on results. What was done:
+
+- The trainer penalises a failed turn (`failed_penalty` in
+  `configs/phase6b.yaml`, tests in `tests/test_train_mi.py`). It is tested on
+  fake turns only; no run on Tinker has used it.
+- Gate 6d is reworded over seeds at step 200 and the share-of-entropy item is
+  dropped (`docs/phase6-cot-monitorability.md`).
+- The masked-MI arm is parked: the six-seed round with the fix is not run. It
+  comes back only if that round is run and passes the reworded gate.
+- The default learning rate in `configs/phase6d_repeat.yaml` is 3e-5.
+
+The table below is as it stood when Griffin answered. Nothing in it needs
+money.
 
 | Decision | Recommendation |
 | --- | --- |

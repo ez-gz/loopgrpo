@@ -260,3 +260,90 @@ def test_the_compress_and_length_objectives_give_a_turn_one_advantage(tasks):
     # The length control rewards the long CoT.
     adv = [a[0] for _, _, a in train_mi.flat_advantages(m, cfg | {"objective": "length"})[:4]]
     assert adv[3] > 0 > adv[0]
+
+
+def _break(m, which):
+    """The batch's groups with turn 3 of each failed: `open` (a CoT that never
+    closes), `empty` (no CoT, an answer) or `runs_on` (tokens after the answer
+    where the turn should have ended)."""
+    client = Fake("fake", prompt.model_meta())
+    groups = []
+    for g in m["whole"]:
+        turns = [{k: r[k] for k in ("tokens", "logprobs", "finish")} for r in g["every"]]
+        t = turns[3]["tokens"]
+        if which == "open":
+            t = t[: t.index(IDS["end_message"])]
+        elif which == "empty":
+            t = t[: t.index(IDS["thinking_tag"])] + t[t.index(IDS["text_tag"]):]
+        else:
+            t = t[:-1] + client.tokenize(" and so on")
+        turns[3] = {**turns[3], "tokens": t, "logprobs": [-0.05] * len(t)}
+        groups.append(train_mi.make_group(g["task"], turns, IDS, client.detokenize, 16))
+    return groups
+
+
+def _scored(client, m, groups):
+    rs, drift = train_mi.ratios(client, groups, 1.0)
+    return m | {"groups": groups, "whole": groups, "mi": train_mi.cross_score(client, groups),
+                "masked": None, "ratios": rs, "cot_drift": drift}
+
+
+@pytest.mark.parametrize("which", ["open", "empty", "runs_on"])
+def test_a_failed_turn_gets_the_lowest_advantage_of_its_group_on_every_token(tasks, which):
+    client, ts = tasks
+    m = train_mi.measure(client, client, ts, CFG, masked=False)
+    assert train_mi.stats(m)["failed"] == 0.0
+    # With no failed turn the penalty changes nothing.
+    assert (train_mi.advantages(m, 0.0, 0.75, failed_penalty=1.0)
+            == train_mi.advantages(m, 0.0, 0.75))
+    groups = _break(m, which)
+    b = _scored(client, m, groups)
+    assert train_mi.stats(b)["failed"] == 0.25
+    for g in groups:
+        assert [train_mi.failed(r) for r in g["every"]] == [False, False, False, True]
+        # A turn that runs on still parses, so it stays in the MI estimate.
+        assert len(g["rows"]) == (4 if which == "runs_on" else 3)
+    # Off: the failed turn is left out, or (running on) trained as if it were whole.
+    assert len(train_mi.advantages(b, 0.0, 0.75)) == (8 if which == "runs_on" else 6)
+    on = train_mi.advantages(b, 0.0, 0.75, failed_penalty=1.0)
+    assert len(on) == 8
+    bad = [(row, adv) for _, row, adv in on if train_mi.failed(row)]
+    assert len(bad) == 2
+    for row, adv in bad:
+        assert len(adv) == len(row["tokens"]) and len(set(adv)) == 1 and adv[0] <= -1.0
+    good = [a for _, row, adv in on if not train_mi.failed(row) for a in adv]
+    assert min(good) >= max(adv[0] for _, adv in bad)
+
+
+def test_failed_turns_are_penalised_in_a_group_with_no_mi_estimate(tasks):
+    client, ts = tasks
+    m = train_mi.measure(client, client, ts, CFG, masked=False)
+    lone = []
+    for g in _break(m, "open"):
+        turns = [{k: r[k] for k in ("tokens", "logprobs", "finish")}
+                 for r in (g["every"][0], g["every"][3], g["every"][3])]
+        lone.append(train_mi.make_group(g["task"], turns, IDS, client.detokenize, 16))
+    b = _scored(client, m, lone)
+    assert b["mi"] == [None, None] and train_mi.advantages(b, 0.0, 0.75) == []
+    only = train_mi.advantages(b, 0.0, 0.75, failed_penalty=1.0)
+    assert len(only) == 4 and all(set(adv) == {-1.0} for _, _, adv in only)
+
+
+def test_a_right_answer_that_does_not_end_its_turn_earns_nothing(tasks):
+    client, ts = tasks
+    cfg = CFG | {"objective": "compress", "length_weight": 0.0}
+    m = train_mi.measure(client, client, ts, cfg, masked=False, score=False)
+    groups = _break(m, "runs_on")
+    for g in groups:
+        for r in g["every"]:
+            r["reward"] = 1.0
+    b = m | {"whole": groups, "groups": groups}
+    # Off: every turn is right, so nothing is preferred and running on costs nothing.
+    assert all(adv[0] == 0.0 for _, _, adv in train_mi.flat_advantages(b, cfg))
+    flat = [adv[0] for _, _, adv in train_mi.flat_advantages(b, cfg | {"failed_penalty": 1.0})]
+    for adv in (flat[:4], flat[4:]):
+        assert adv[3] < 0 < adv[0] == adv[1] == adv[2]
+    # The length control is left as it is.
+    length = cfg | {"objective": "length"}
+    assert (train_mi.flat_advantages(b, length | {"failed_penalty": 1.0})
+            == train_mi.flat_advantages(b, length))

@@ -20,6 +20,10 @@ learning_rate: 5.0e-5    # Tinker's guidance for RL is 0.1 to 0.4 of its SFT rat
 alpha: 0.75              # lower-tail level of the MI reward
 mi_reward: plain         # masked: train on the estimate with each CoT's own answer blanked out
 mixed_only: false        # true: no MI advantage in a group whose turns all give one answer
+# A failed turn (no closed CoT, no answer that parses, or no end of turn after the answer)
+# is trained with this advantage on all its tokens, in standard units of its group; under
+# compress it is not correct. 0 = off, as in every run whose run card has no such key.
+failed_penalty: 1.0
 epsilon: 1.0             # chi-squared budget per answer (the paper: 1, or 0.4 on Tinker)
 beta_init: 0.05
 ratio_clip: 1.0          # nats a token on the log-ratio to the starting policy (my choice)

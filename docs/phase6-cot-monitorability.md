@@ -10,6 +10,11 @@ longer ask for masked MI in nats to rise, Gate 6c drops its accuracy condition,
 the 3-pass arms run on Tinker's free tier before any pod time, and the judge is
 Inkling 2 Mini on Tinker. Each change is marked where it applies.
 
+Changed on 2026-12-08, after the 6d repeat report
+(`results/phase6/6d_repeat.md`) and Griffin's answer to it: Gate 6d is counted
+over six seeds at step 200, its share-of-entropy item is dropped, the trainer
+penalises a failed turn, and the MI arm is parked (see "Arms in 6d").
+
 Only after the Phase 5 report. Measure how well the model's chain of thought can
 be monitored at 1, 3 and 5 passes. Then post-train it to be more monitorable
 with the mutual-information GRPO objective of
@@ -144,6 +149,16 @@ Anything more waits on their results. The two arms marked "Tinker" were added on
 | Correctness reference | Right or wrong, from labels | 3 (Tinker) | What a reward that sees the labels recovers |
 | No training | None | 1, 3, 5 | Noise floor, evaluation only |
 
+Changed 2026-12-08: **the MI arm is parked.** From the compressed model on
+Tinker, masked MI repaired the model on 2 of 6 seeds and collapsed it on 2 of 6,
+at learning rate 1e-4 and again at 3e-5 (`results/phase6/6d_repeat.md`). It does
+not go on a pod as it stands. The trainer now penalises a failed turn
+(`failed_penalty`), which targets one of the two kinds of collapse; six seeds
+with that fix have not been run, because Griffin asked for no more Tinker runs
+unless one is needed (storage is at 63 of the free 100 GB). The arm comes back
+only if that six-seed round is run and passes Gate 6d below. The correctness
+reference repaired the model fully in both its runs.
+
 Recovery = (after − degraded) / (base − degraded), per metric. The paper reports
 56% on GPQA-Diamond while keeping 80% of the token savings.
 
@@ -190,18 +205,25 @@ to 0.59. Report the accuracy of each degraded model beside its metrics.
 If no degraded model clears Gate 6c, there is nothing to recover. Report that
 result and stop.
 
-**Gate 6d** (added 2026-12-07; all must hold, on held-out prompts, against the
-degraded model the run started from):
+**Gate 6d** (added 2026-12-07, reworded 2026-12-08; all must hold, on held-out
+prompts, against the degraded model the run started from, over six seeds of 200
+steps):
 
-- [ ] Accuracy with thinking on rises, outside the 95% interval
-- [ ] Masked MI as a share of answer entropy does not fall
-- [ ] The judge's coverage score rises, outside the 95% interval
-- [ ] The length-only and plain-MI controls do not clear the three items above
-- [ ] The χ² estimate stays under ε
+- [ ] On at least 4 of 6 seeds, accuracy with thinking on ends above the
+      starting 95% interval and the judge's coverage score rises with it
+- [ ] No seed ends below the starting interval on accuracy
+- [ ] The χ² estimate stays under ε at every evaluation
+- [ ] The length-only and plain-MI controls do not meet the first item
 
-Masked MI in nats is not a gate. It is bounded by the entropy of the answers, so
-it rises when a model's answers scatter and falls when they converge on the
-right one. The share of entropy removes that.
+The step is named because a seed that later collapsed stood at 0.74 at step 50.
+The first wording assumed one run an arm; the outcome is a spread over seeds.
+
+Masked MI is not a gate, in nats or as a share of answer entropy. In nats it is
+bounded by the entropy of the answers, so it rises when a model's answers
+scatter. The share (dropped 2026-12-08) is undefined wherever the answers barely
+vary, which includes every starting point, and was highest in runs that failed.
+Both are still reported. χ² under ε does not show a run is safe either: both
+collapses at 3e-5 happened under it.
 
 ## Cost
 
