@@ -168,6 +168,8 @@ def rollout_row(gen: dict, item: dict, ids: dict, detok) -> dict:
 def rollouts(args) -> None:
     cfg = load(args)
     client = _client(args, args.passes)
+    if cfg.get("cache_prompt") is False:  # a robustness run: see scripts/phase6a_cold.sh
+        client.cache_prompt = False
     # One request holds a whole turn: at 5 passes a long one runs near 6 tokens a second.
     client.timeout = max(getattr(client, "timeout", 0), 300 + 0.4 * cfg["max_tokens"])
     ids, meta = client.marker_ids(), client.meta
@@ -731,6 +733,15 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
         w.writerows(rows)
 
 
+def copy_uncut(args) -> None:
+    """Start a run from another's whole CoTs and thinking-off answers: every row that is
+    not an answer after a cut CoT, byte for byte. `rollouts` then samples the cut answers."""
+    lines = [x for x in Path(args.src).read_text().splitlines(keepends=True)
+             if x.strip() and not is_cut(json.loads(x)["cond"])]
+    Path(args.dst).write_text("".join(lines))
+    print(f"copied {len(lines)} rows that are not cut answers to {args.dst}", flush=True)
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -766,6 +777,10 @@ def main(argv=None) -> None:
     c.add_argument("--cache-gib", type=float, default=8)
     c.add_argument("--model-id", help="another model directory, for a smoke run")
     c.set_defaults(fn=logprob_check)
+    u = sub.add_parser("copy-uncut", help="a rollouts file without its cut answers")
+    u.add_argument("--src", required=True)
+    u.add_argument("--dst", required=True)
+    u.set_defaults(fn=copy_uncut)
     args = ap.parse_args(argv)
     args.fn(args)
 

@@ -97,6 +97,16 @@ phase6a_cachecheck_p3|CONFIG=configs/phase6a_cuts.yaml STAGES=cachecheck PASSES=
 # between pass counts are the result, and over 24 prompts their intervals are wide. About 13
 # hours of rollouts and 8 of readers.
 phase6a_b_roll_p1|CONFIG=configs/phase6a_cuts_b.yaml STAGES=rollouts PASSES=1 EXAMPLES=300 scripts/phase6a.sh 6a_b
+# Added 2026-12-09, placed here so it runs when the job above ends. The cache check: with
+# the cache off a log-prob repeats exactly; through the cache, at every pass count, most
+# answers come out the same and a minority move by 0.1 to 0.7 nats with what the cache held
+# (5 of 12 at 5 passes, with half the CoT cached). Run 6a's cut answers were sampled through
+# the cache. Does that matter to accuracy? The same whole CoTs, the cut answers sampled again
+# with the same seeds and the cache off, into run 6a_cold (results/phase6/6a_cold/items.csv,
+# to set beside 6a's). 576 short answers per pass count; about 1 hour at 5 passes, 20
+# minutes at 1.
+phase6a_cold_p5|scripts/phase6a_cold.sh 5
+phase6a_cold_p1|scripts/phase6a_cold.sh 1
 phase6a_b_roll_p3|CONFIG=configs/phase6a_cuts_b.yaml STAGES=rollouts PASSES=3 EXAMPLES=300 scripts/phase6a.sh 6a_b
 phase6a_b_roll_p5|CONFIG=configs/phase6a_cuts_b.yaml STAGES=rollouts PASSES=5 EXAMPLES=300 scripts/phase6a.sh 6a_b
 phase6a_b_read_p1|CONFIG=configs/phase6a_cuts_b.yaml STAGES=readers PASSES=1 scripts/phase6a.sh 6a_b
