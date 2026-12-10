@@ -4,9 +4,9 @@
 
 Loads the model of a training config, adds its LoRA (B = 0), and compares the
 adapter switched on with the adapter switched off: greedy decoding of a padded
-batch as the trainer's held-out check does it, and one plain forward with every
-MoE block's output recorded. Run once on PEFT's path for expert LoRA and once on
-the activation path (loopgrpo/expert_lora.py). Prints one JSON line per path.
+batch as the trainer's held-out check does it, with every MoE block's output
+recorded. Run on PEFT's path for expert LoRA and on each activation
+formulation (loopgrpo/expert_lora.py). Prints one JSON line per path.
 """
 import argparse
 import json
@@ -18,49 +18,47 @@ from loopgrpo import train_grpo as T
 
 
 def decode(model, enc, tok, new: int):
-    out = model.generate(**enc, max_new_tokens=new, do_sample=False, pad_token_id=tok.pad_token_id,
-                         output_logits=True, return_dict_in_generate=True)
-    return torch.stack(out.logits).float().cpu()
-
-
-def blocks(model, enc) -> list[dict]:
-    """Every MoE block call of one forward: its output, and what went in."""
+    """Greedy decoding, with every MoE block call recorded: the prompt in one
+    call per layer and pass, then one call for each new token."""
     seen, hooks = [], []
 
     def hook(mod, args, out):
         x = args[0]
         seen.append({"out": out.float().cpu(), "in_dtype": str(x.dtype), "in_shape": list(x.shape),
-                     "in_finite": bool(torch.isfinite(x).all()), "out_finite": bool(torch.isfinite(out).all())})
+                     "in_finite": bool(torch.isfinite(x).all()), "in_abs_max": float(x.abs().max()),
+                     "out_finite": bool(torch.isfinite(out).all())})
 
     for mod in model.modules():
         if type(mod).__name__ == "Inkling2LoopSparseMoeBlock":
             hooks.append(mod.register_forward_hook(hook))
-    logits = model(**enc).logits[:, -1].float().cpu()
+    out = model.generate(**enc, max_new_tokens=new, do_sample=False, pad_token_id=tok.pad_token_id,
+                         output_logits=True, return_dict_in_generate=True)
     for h in hooks:
         h.remove()
-    return seen, logits
+    return torch.stack(out.logits).float().cpu(), seen
 
 
 def compare(model, enc, tok, new: int) -> dict:
     with torch.no_grad():
-        on, (on_blocks, on_last) = decode(model, enc, tok, new), blocks(model, enc)
-        on_again = decode(model, enc, tok, new)
+        (on, on_calls), (on_again, _) = decode(model, enc, tok, new), decode(model, enc, tok, new)
         with model.disable_adapter():
-            off, (off_blocks, off_last) = decode(model, enc, tok, new), blocks(model, enc)
+            off, off_calls = decode(model, enc, tok, new)
     diffs = [float((a["out"] - b["out"]).abs().nan_to_num(nan=float("inf")).max())
-             for a, b in zip(on_blocks, off_blocks, strict=True)]
+             for a, b in zip(on_calls, off_calls, strict=True)]
     first = next((i for i, d in enumerate(diffs) if d > 0), None)
     p = torch.log_softmax(on, -1)
     kl = (p.exp() * (p - torch.log_softmax(off, -1))).sum(-1)
+    step = (on != off).flatten(1).any(1).nonzero()
     res = {"decode_equal": torch.equal(on, off), "decode_repeats": torch.equal(on, on_again),
            "decode_max_diff": float((on - off).abs().max()), "decode_kl_mean": float(kl.mean()),
-           "forward_equal": torch.equal(on_last, off_last),
-           "forward_max_diff": float((on_last - off_last).abs().max()),
+           "first_differing_step": int(step[0]) if len(step) else None,
            "moe_calls": len(diffs), "moe_calls_differing": sum(d > 0 for d in diffs),
-           "first_differing_call": first, "inputs_finite": all(b["in_finite"] for b in on_blocks),
-           "outputs_finite": all(b["out_finite"] for b in on_blocks)}
+           "first_differing_call": first, "inputs_finite": all(c["in_finite"] for c in on_calls),
+           "outputs_finite": all(c["out_finite"] for c in on_calls),
+           "input_abs_max": max(c["in_abs_max"] for c in on_calls)}
     if first is not None:
-        res["first"] = {"max_diff": diffs[first], **{k: on_blocks[first][k] for k in ("in_dtype", "in_shape")}}
+        res["first"] = {"max_diff": diffs[first],
+                        **{k: on_calls[first][k] for k in ("in_dtype", "in_shape", "in_abs_max")}}
     return res
 
 
@@ -87,9 +85,10 @@ def main() -> None:
     enc = tok(texts, return_tensors="pt", padding=True).to(model.device)
     base = {"passes": mc.get("passes"), "lora_B_abs_max": b_max, "batch": list(enc["input_ids"].shape)}
     print(json.dumps({"path": "peft", **base, **compare(model, enc, tok, args.new_tokens)}), flush=True)
-    switched = expert_lora.install(model)
-    print(json.dumps({"path": "activations", "switched": switched, **base,
-                      **compare(model, enc, tok, args.new_tokens)}), flush=True)
+    for how in ("grouped", "dense"):
+        switched = expert_lora.install(model, how)
+        print(json.dumps({"path": how, "switched": switched, **base,
+                          **compare(model, enc, tok, args.new_tokens)}), flush=True)
 
 
 if __name__ == "__main__":

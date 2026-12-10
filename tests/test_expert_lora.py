@@ -47,8 +47,8 @@ def test_logits_and_gradients_match_the_merged_weight_path(targets, how):
     assert (want - base).abs().max() > 1e-3  # the adapter does something
 
     layers = model.base_model.model.config.num_hidden_layers
-    assert expert_lora.install(model, how) == layers
-    assert expert_lora.install(model, how) == 0  # a second call finds nothing left to switch
+    assert expert_lora.install(model, "grouped" if how == "dense" else "dense") == layers
+    assert expert_lora.install(model, how) == layers  # a second call switches formulation
     got, got_grads = run(model, ids)
     assert torch.allclose(got, want, atol=1e-5, rtol=1e-4)
     assert got_grads.keys() == want_grads.keys() and len(got_grads) == 2 * len(targets) * layers

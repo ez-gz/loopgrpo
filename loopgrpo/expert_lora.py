@@ -25,10 +25,9 @@ def _low_rank(x, expert_ids, offsets, lora, how: str):
     expert; B is (out, rank * experts), its columns ordered rank first.
 
     `dense` runs every row through every expert's A and keeps its own block:
-    two plain matmuls of width experts * rank, exact whatever the row count.
-    `grouped` uses the grouped kernel: far fewer operations for many rows, but on
-    CUDA it gave wrong values for the few rows of a decoding step
-    (results/phase3.md), so it is not the default.
+    two plain matmuls of width experts * rank. `grouped` uses the grouped kernel:
+    far fewer operations when a call routes many rows. results/phase3.md has the
+    timings and the checks of each on the GPU.
     """
     a, b, scaling, experts, rank = lora
     a, b = a.to(x.dtype), b.to(x.dtype)
@@ -92,14 +91,15 @@ def _forward(wrappers: dict, experts, peft_forward, how, hidden_states, top_k_in
 
 def install(model, how: str = "dense") -> int:
     """Switch every LoRA-wrapped experts module in `model` to the activation
-    path. Returns how many were switched; 0 if the model has no expert LoRA."""
+    path, in the formulation `how` (see `_low_rank`). Returns how many were
+    switched; 0 if the model has no expert LoRA."""
     from peft.tuners.lora.layer import ParamWrapper
 
     found = [m for m in model.modules() if isinstance(m, ParamWrapper)]
     nested = {id(m.base_layer) for m in found}
     switched = 0
     for outer in found:
-        if id(outer) in nested or isinstance(outer.forward, functools.partial):
+        if id(outer) in nested:
             continue
         wrappers, experts = {}, outer
         while isinstance(experts, ParamWrapper):
@@ -107,6 +107,8 @@ def install(model, how: str = "dense") -> int:
             experts = experts.base_layer
         if not _supported(experts) or not set(wrappers) <= {"gate_up_proj", "down_proj"}:
             continue
-        outer.forward = functools.partial(_forward, wrappers, experts, outer.forward, how)
+        # a second call switches formulation: keep PEFT's own forward to fall back on
+        peft_forward = outer.forward.args[2] if isinstance(outer.forward, functools.partial) else outer.forward
+        outer.forward = functools.partial(_forward, wrappers, experts, peft_forward, how)
         switched += 1
     return switched
