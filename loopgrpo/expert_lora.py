@@ -10,8 +10,8 @@ passes, for a batch that routes a few hundred tokens. Measured on the Modal GPU
 
 `install` keeps PEFT's modules and parameters, so adapters save and load as
 before, and replaces the forward of each wrapped experts module with
-x @ W + s * (x @ A) @ B, grouped by expert as the library's grouped_mm path
-does. Nothing the size of an expert stack is built.
+x @ W + s * (x @ A) @ B for each row's own expert. Nothing the size of an
+expert stack is built.
 """
 import functools
 
@@ -19,22 +19,30 @@ import torch
 from transformers.integrations import moe
 
 
-def _linear(x, weight, offsets, lora):
-    """Grouped x @ weight.T, plus the low-rank term. `lora` is (lhs, rhs, s) with
-    the weight's update equal to s * lhs @ rhs: (experts, out, rank) and
-    (experts, rank, in)."""
-    out = moe._grouped_linear(x, weight, offsets)
-    if lora is None:
-        return out
-    lhs, rhs, scaling = lora
-    # PEFT's factors are permuted views, which the grouped kernel refuses. They
-    # are small (experts x rank x width), so copy them into the layout it takes.
-    down = rhs.transpose(-2, -1).contiguous()  # (experts, in, rank)
-    up = lhs.transpose(-2, -1).contiguous()  # (experts, rank, out)
-    return out + scaling * moe._grouped_mm(moe._grouped_mm(x, down, offsets), up, offsets)
+def _low_rank(x, expert_ids, offsets, lora, how: str):
+    """s * (x @ A_e.T) @ B_e.T for each row's expert e. `lora` is PEFT's
+    (A, B, s, experts, rank): A is (experts * rank, in) with one block of rows per
+    expert; B is (out, rank * experts), its columns ordered rank first.
+
+    `dense` runs every row through every expert's A and keeps its own block:
+    two plain matmuls of width experts * rank, exact whatever the row count.
+    `grouped` uses the grouped kernel: far fewer operations for many rows, but on
+    CUDA it gave wrong values for the few rows of a decoding step
+    (results/phase3.md), so it is not the default.
+    """
+    a, b, scaling, experts, rank = lora
+    a, b = a.to(x.dtype), b.to(x.dtype)
+    if how == "grouped":
+        down = a.view(experts, rank, -1).transpose(1, 2).contiguous()  # (experts, in, rank)
+        up = b.view(-1, rank, experts).permute(2, 1, 0).contiguous()  # (experts, rank, out)
+        return scaling * moe._grouped_mm(moe._grouped_mm(x, down, offsets), up, offsets)
+    mid = torch.nn.functional.linear(x, a).view(-1, experts, rank)
+    own = torch.nn.functional.one_hot(expert_ids.long(), experts).to(mid.dtype).unsqueeze(-1)
+    mid = (mid * own).transpose(1, 2).reshape(-1, rank * experts)
+    return scaling * torch.nn.functional.linear(mid, b)
 
 
-def experts_forward(experts, loras: dict, hidden_states, top_k_index, top_k_weights):
+def experts_forward(experts, loras: dict, hidden_states, top_k_index, top_k_weights, how: str = "dense"):
     """The library's grouped_mm experts forward (transformers.integrations.moe),
     without its bias, post-norm and expert-parallel branches, which this model
     does not use, and with the low-rank terms in `loras` added."""
@@ -47,9 +55,15 @@ def experts_forward(experts, loras: dict, hidden_states, top_k_index, top_k_weig
     counts = torch.histc(ids, bins=experts.num_experts, min=0, max=experts.num_experts - 1)
     offsets = torch.cumsum(counts, dim=0, dtype=torch.int32)
 
-    out = _linear(x, experts.gate_up_proj, offsets, loras.get("gate_up_proj"))
+    def linear(x, weight, lora):
+        out = moe._grouped_linear(x, weight, offsets)
+        if lora is None:
+            return out
+        return out + _low_rank(x.to(weight.dtype), expert_ids, offsets, lora, how)
+
+    out = linear(x, experts.gate_up_proj, loras.get("gate_up_proj"))
     out = experts._apply_gate(out)
-    out = _linear(out, experts.down_proj, offsets, loras.get("down_proj"))
+    out = linear(out, experts.down_proj, loras.get("down_proj"))
     out = moe._unsort(out, perm)
     out = moe._weighted_sum(out.view(num_tokens, num_top_k, hidden_dim),
                             top_k_weights.reshape(num_tokens, num_top_k))
@@ -63,7 +77,7 @@ def _supported(experts) -> bool:
             and hasattr(experts, "gate_up_proj") and hasattr(experts, "down_proj"))
 
 
-def _forward(wrappers: dict, experts, peft_forward, hidden_states, top_k_index, top_k_weights):
+def _forward(wrappers: dict, experts, peft_forward, how, hidden_states, top_k_index, top_k_weights):
     loras = {}
     for name, w in wrappers.items():
         active = [a for a in w.active_adapters if a in w.lora_A]
@@ -71,11 +85,12 @@ def _forward(wrappers: dict, experts, peft_forward, hidden_states, top_k_index, 
         # switched off (the base model's answers), merged, or stacked.
         if w.disable_adapters or w.merged or len(active) != 1 or w.lora_bias[active[0]]:
             return peft_forward(hidden_states, top_k_index, top_k_weights)
-        loras[name] = w.get_delta_factors(active[0])
-    return experts_forward(experts, loras, hidden_states, top_k_index, top_k_weights)
+        a = active[0]
+        loras[name] = (w.lora_A[a].weight, w.lora_B[a].weight, w.scaling[a], w.num_experts, w.r[a])
+    return experts_forward(experts, loras, hidden_states, top_k_index, top_k_weights, how)
 
 
-def install(model) -> int:
+def install(model, how: str = "dense") -> int:
     """Switch every LoRA-wrapped experts module in `model` to the activation
     path. Returns how many were switched; 0 if the model has no expert LoRA."""
     from peft.tuners.lora.layer import ParamWrapper
@@ -92,6 +107,6 @@ def install(model) -> int:
             experts = experts.base_layer
         if not _supported(experts) or not set(wrappers) <= {"gate_up_proj", "down_proj"}:
             continue
-        outer.forward = functools.partial(_forward, wrappers, experts, outer.forward)
+        outer.forward = functools.partial(_forward, wrappers, experts, outer.forward, how)
         switched += 1
     return switched

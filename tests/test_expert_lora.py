@@ -37,8 +37,9 @@ def run(model, ids):
     return logits.detach(), grads
 
 
+@pytest.mark.parametrize("how", ["dense", "grouped"])
 @pytest.mark.parametrize("targets", [TARGETS, TARGETS[:1], TARGETS[1:]])
-def test_logits_and_gradients_match_the_merged_weight_path(targets):
+def test_logits_and_gradients_match_the_merged_weight_path(targets, how):
     model, ids = tiny(targets), torch.arange(2, 26).reshape(2, 12)
     want, want_grads = run(model, ids)
     with model.disable_adapter():
@@ -46,8 +47,8 @@ def test_logits_and_gradients_match_the_merged_weight_path(targets):
     assert (want - base).abs().max() > 1e-3  # the adapter does something
 
     layers = model.base_model.model.config.num_hidden_layers
-    assert expert_lora.install(model) == layers
-    assert expert_lora.install(model) == 0  # a second call finds nothing left to switch
+    assert expert_lora.install(model, how) == layers
+    assert expert_lora.install(model, how) == 0  # a second call finds nothing left to switch
     got, got_grads = run(model, ids)
     assert torch.allclose(got, want, atol=1e-5, rtol=1e-4)
     assert got_grads.keys() == want_grads.keys() and len(got_grads) == 2 * len(targets) * layers

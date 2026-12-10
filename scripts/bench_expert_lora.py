@@ -37,14 +37,14 @@ def block(experts: int, impl: str, dtype, device):
 
 
 def add_lora(model, mode: str, rank: int):
-    if mode in ("peft", "lowrank"):
+    if mode in ("peft", "dense", "grouped"):
         import peft
         cfg = peft.LoraConfig(r=rank, lora_alpha=2 * rank, target_modules=[],
                               target_parameters=["experts.gate_up_proj", "experts.down_proj"])
         model = peft.get_peft_model(model, cfg)
-        if mode == "lowrank":  # the same adapter, applied to activations
+        if mode != "peft":  # the same adapter, applied to activations
             from loopgrpo import expert_lora
-            assert expert_lora.install(model) == 1
+            assert expert_lora.install(model, mode) == 1
         return model
     for p in model.parameters():
         p.requires_grad_(False)
@@ -72,7 +72,7 @@ def run(mode: str, args) -> dict:
     model, text = block(args.experts, args.impl, dtype, args.device)
     model = add_lora(model, mode, args.rank)
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    base = model.base_model.model if mode in ("peft", "lowrank") else model
+    base = model if mode == "none" else model.base_model.model
     x = torch.randn(1, args.tokens, text.hidden_size, device=args.device, dtype=dtype)
     x.requires_grad_(True)  # stands in for the layers below, so backward reaches the block input
     if args.device == "cuda":
@@ -98,48 +98,69 @@ def run(mode: str, args) -> dict:
             "peak_gb": round(peak_gb(args.device), 2)}
 
 
-def zero_check(args) -> dict:
-    """A fresh adapter (B = 0) must leave the block's output bit for bit as it
-    was: PEFT's path, the activation path, and the block run twice."""
-    dtype = getattr(torch, args.dtype)
-    model, text = block(args.experts, args.impl, dtype, args.device)
-    torch.manual_seed(1)
-    x = torch.randn(1, args.tokens, text.hidden_size, device=args.device, dtype=dtype)
-    with torch.no_grad():
-        base, again = model["mlp"](x).float(), model["mlp"](x).float()
-        model = add_lora(model, "peft", args.rank)
-        mlp = model.base_model.model["mlp"]
-        merged = mlp(x).float()
-        from loopgrpo import expert_lora
-        expert_lora.install(model)
-        ours, ours_again = mlp(x).float(), mlp(x).float()
-    diff = (ours - base).abs()
-    return {"check": "zero_init", "tokens": args.tokens, "device": args.device, "dtype": args.dtype,
-            "base_repeats": torch.equal(base, again), "peft_equals_base": torch.equal(merged, base),
-            "lowrank_equals_base": torch.equal(ours, base), "lowrank_repeats": torch.equal(ours, ours_again),
-            "lowrank_max_diff": float(diff.max()), "lowrank_share_differing": float((diff > 0).float().mean()),
-            "base_abs_mean": float(base.abs().mean())}
+def path_check(args) -> None:
+    """The same block, the same inputs, on each path. With a fresh adapter
+    (B = 0) every path must give the block without LoRA bit for bit; with B set,
+    the two activation paths must agree with each other. One JSON line per input
+    size: a decoding step routes a handful of rows, a training forward thousands."""
+    dtype, sizes, outs = getattr(torch, args.dtype), (4, 16, 64, 512, 2000), {}
+    for how in ("none", "peft", "dense", "grouped"):
+        model, text = block(args.experts, args.impl, dtype, args.device)
+        if how != "none":
+            model = add_lora(model, "peft" if how == "peft" else how, args.rank)
+        mlp = (model if how == "none" else model.base_model.model)["mlp"]
+        g = torch.Generator().manual_seed(1)
+        for b_set in (False, True):
+            if b_set and how == "none":
+                continue
+            if b_set:
+                for name, p in model.named_parameters():
+                    if "lora_B" in name:
+                        p.data = (0.01 * torch.randn(p.shape, generator=g)).to(p.device, p.dtype)
+            for n in sizes:
+                x = torch.randn(1, n, text.hidden_size, generator=torch.Generator().manual_seed(n))
+                with torch.no_grad():
+                    outs[how, n, b_set] = mlp(x.to(args.device, dtype)).float().cpu()
+        del model, mlp
+        if args.device == "cuda":
+            torch.cuda.empty_cache()
+
+    def gap(a, b):
+        return float((a - b).abs().nan_to_num(nan=float("inf")).max())
+
+    for n in sizes:
+        base = outs["none", n, False]
+        print(json.dumps({
+            "check": "paths", "tokens": n, "device": args.device, "dtype": args.dtype,
+            "fresh_equals_no_lora": {h: torch.equal(outs[h, n, False], base) for h in ("peft", "dense", "grouped")},
+            "fresh_max_diff": {h: gap(outs[h, n, False], base) for h in ("dense", "grouped")},
+            "set_dense_vs_grouped": gap(outs["dense", n, True], outs["grouped", n, True]),
+            "set_dense_vs_peft": gap(outs["dense", n, True], outs["peft", n, True]),
+            "set_effect": gap(outs["dense", n, True], base), "output_abs_mean": float(base.abs().mean())}),
+            flush=True)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--experts", type=int, default=128)
-    ap.add_argument("--tokens", type=int, default=512)
+    ap.add_argument("--tokens", default="512", help="one size, or several separated by commas")
     ap.add_argument("--rank", type=int, default=16)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--dtype", default="bfloat16")
     ap.add_argument("--reps", type=int, default=2)
     ap.add_argument("--impl", default="grouped_mm", choices=["grouped_mm", "batched_mm", "eager"])
-    ap.add_argument("--modes", default="none,peft,lowrank")
-    ap.add_argument("--zero-check", action="store_true")
+    ap.add_argument("--modes", default="none,peft,dense,grouped")
+    ap.add_argument("--path-check", action="store_true")
     args = ap.parse_args()
-    if args.zero_check:
-        print(json.dumps(zero_check(args)), flush=True)
+    if args.path_check:
+        path_check(args)
         return
-    for mode in args.modes.split(","):
-        print(json.dumps(run(mode, args)), flush=True)
-        if args.device == "cuda":
-            torch.cuda.empty_cache()
+    for tokens in map(int, str(args.tokens).split(",")):
+        args.tokens = tokens
+        for mode in args.modes.split(","):
+            print(json.dumps(run(mode, args)), flush=True)
+            if args.device == "cuda":
+                torch.cuda.empty_cache()
 
 
 if __name__ == "__main__":
