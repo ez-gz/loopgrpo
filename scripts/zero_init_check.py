@@ -5,8 +5,8 @@
 Loads the model of a training config, adds its LoRA (B = 0), and compares the
 adapter switched on with the adapter switched off: greedy decoding of a padded
 batch as the trainer's held-out check does it, with every MoE block's output
-recorded. Run on PEFT's path for expert LoRA and on each activation
-formulation (loopgrpo/expert_lora.py). Prints one JSON line per path.
+recorded. Run on PEFT's path for expert LoRA and on the activation path
+(loopgrpo/expert_lora.py). Prints one JSON line per path.
 """
 import argparse
 import json
@@ -85,10 +85,9 @@ def main() -> None:
     enc = tok(texts, return_tensors="pt", padding=True).to(model.device)
     base = {"passes": mc.get("passes"), "lora_B_abs_max": b_max, "batch": list(enc["input_ids"].shape)}
     print(json.dumps({"path": "peft", **base, **compare(model, enc, tok, args.new_tokens)}), flush=True)
-    for how in ("grouped", "dense"):
-        switched = expert_lora.install(model, how)
-        print(json.dumps({"path": how, "switched": switched, **base,
-                          **compare(model, enc, tok, args.new_tokens)}), flush=True)
+    switched = expert_lora.install(model)
+    print(json.dumps({"path": "activations", "switched": switched, **base,
+                      **compare(model, enc, tok, args.new_tokens)}), flush=True)
 
 
 if __name__ == "__main__":
