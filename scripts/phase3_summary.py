@@ -11,13 +11,21 @@ job or per arm, never per sample.
     probes.csv        peak memory and share of groups with signal, per run
     jobs.csv          the Modal ledger: every GPU job, its seconds and cost
     cost_model.csv    GPU-hours for every Phase 4 arm from the measured step times
+    reload.csv        the saved adapter reloaded: answers and KL against the run's last eval
+    base_model.csv    the base model per pass count, and against llama.cpp on shared items
+
+The last two read files the pull leaves on the volume (tf_p*.jsonl and
+tf_p*.meta.json of p3_stack, p3_reload and p3_reload_b4): fetch them with
+`modal volume get loopgrpo-runs <dir>/<file> runs/<dir>/`.
 """
 import argparse
 import csv
 import json
+import sys
 from pathlib import Path
 
 RUNS = ["p3_probe_p1", "p3_probe_p3_act2", "p3_probe_p5", "p3_smoke"]
+RELOADS = {"p3_reload_b4": 4, "p3_reload": 8}  # the saved adapter reloaded, by eval batch size
 GROUPS_PER_STEP = 8
 
 # Seconds per GRPO step (8 items x 8 samples), read from the trainer's progress
@@ -87,6 +95,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--runs", default="runs")
     p.add_argument("--out", default="results/phase3")
+    p.add_argument("--config", default="configs/phase4_draft.yaml")
     args = p.parse_args()
     runs, out = Path(args.runs), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -121,7 +130,63 @@ def main() -> None:
     write(out / "jobs.csv", jobs)
     print(f"spend: {sum(j['seconds'] for j in jobs) / 3600:.3f} GPU-hours, ${sum(j['cost_usd'] for j in jobs):.2f}")
 
-    write(out / "cost_model.csv", cost_model([300, 150, 100], seeds=2) )
+    write(out / "cost_model.csv", cost_model([300, 150, 100], seeds=2))
+
+    reloads = []
+    for name, batch in RELOADS.items():
+        m = json.loads((runs / name / "tf_p3.meta.json").read_text())
+        reloads.append({"run": name, "eval_batch_size": batch, "items": m["like"]["n"],
+                        "same_answer_as_the_run": m["like"]["same_answer"], "kl_from_base": m["kl_from_base"],
+                        "kl_in_the_run": rows(runs / "p3_smoke" / "heldout.jsonl")[-1]["kl"],
+                        "eval_seconds": m["eval_s"],
+                        "peak_gpu_gib": m["memory_gib"]})
+    write(out / "reload.csv", reloads)
+    samples = runs / "p3_smoke" / "heldout_samples"
+    write(out / "heldout_paired.csv", paired(rows(samples / "step0.jsonl"), rows(samples / "step30.jsonl")))
+    write(out / "base_model.csv", base_model(runs / "p3_stack", args.config))
+
+
+def paired(first: list[dict], last: list[dict]) -> list[dict]:
+    """The same held-out items before and after the 30 steps, per rung."""
+    after = {r["item_id"]: r for r in last}
+    by_rung: dict[str, list] = {}
+    for r in first:
+        by_rung.setdefault(r["rung"], []).append((r, after[r["item_id"]]))
+    by_rung["all"] = [pair for pairs in by_rung.values() for pair in pairs]
+    return [{"rung": rung, "items": len(pairs),
+             "right_before": sum(a["reward"] > 0.5 for a, _ in pairs),
+             "right_after": sum(b["reward"] > 0.5 for _, b in pairs),
+             "wrong_to_right": sum(a["reward"] <= 0.5 < b["reward"] for a, b in pairs),
+             "right_to_wrong": sum(b["reward"] <= 0.5 < a["reward"] for a, b in pairs),
+             "answer_changed": sum(a["answer_text"].strip() != b["answer_text"].strip() for a, b in pairs),
+             "shot_echo_before": sum(bool(a["shot_echo"]) for a, _ in pairs),
+             "shot_echo_after": sum(bool(b["shot_echo"]) for _, b in pairs)}
+            for rung, pairs in sorted(by_rung.items())]
+
+
+def base_model(run: Path, config: str) -> list[dict]:
+    """The base model on Modal (dense, BF16) at each pass count, and against
+    llama.cpp on the 24 items both stacks answered (results/phase3_prep)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from loopgrpo import stack_check
+    from loopgrpo import train_grpo as T
+
+    shared = {r["item"]["item_id"] for r in stack_check.records(T.load_config(config), 8)}
+    with open("results/phase3_prep/stack_check.csv", newline="") as f:
+        llama = {int(r["passes"]): float(r["llama_acc"]) for r in csv.DictReader(f) if r["task"] == "all"}
+    out = []
+    for p in (1, 3, 5):
+        meta = json.loads((run / f"tf_p{p}.meta.json").read_text())
+        scored = rows(run / f"tf_p{p}.jsonl")
+        both = [r for r in scored if r["item_id"] in shared]
+        acc = mean(r["reward"] for r in both)
+        out.append({"passes": p, "items": len(scored), "accuracy": mean(r["reward"] for r in scored),
+                    "shared_items": len(both), "accuracy_shared": acc, "llama_cpp_accuracy_shared": llama.get(p, ""),
+                    "diff": round(acc - llama[p], 4) if p in llama else "",
+                    "load_seconds": meta["load_s"], "eval_seconds": meta["eval_s"], "gpu_gib": meta["memory_gib"],
+                    "loop_flag_max_logit_diff_p1_p3": meta["loop_flag"]["max_logit_diff_p1_p3"],
+                    "loop_flag_max_logit_diff_p3_p5": meta["loop_flag"]["max_logit_diff_p3_p5"]})
+    return out
 
 
 if __name__ == "__main__":

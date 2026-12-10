@@ -552,11 +552,17 @@ def train(args) -> None:
 
     evals = [json.loads(line) for line in evals_path.read_text().splitlines()]
     hist = reward.history
+    # The reward is called once per generation round, several times a step:
+    # `first10` and `last10` are ten of those groups (little more than one step
+    # at 8 prompts a step), the `_steps` fields ten whole steps.
+    ten = 10 * max(1, len(hist) // max(1, trainer.state.global_step))
     summary = {"name": name, "steps": trainer.state.global_step,
                "max_weight_change": change, "weights_finite": finite,
                "no_signal_mean": sum(h["no_signal"] for h in hist) / len(hist),
                "train_reward_first10": sum(h["accuracy"] for h in hist[:10]) / len(hist[:10]),
                "train_reward_last10": sum(h["accuracy"] for h in hist[-10:]) / len(hist[-10:]),
+               "train_reward_first10_steps": sum(h["accuracy"] for h in hist[:ten]) / len(hist[:ten]),
+               "train_reward_last10_steps": sum(h["accuracy"] for h in hist[-ten:]) / len(hist[-ten:]),
                "first_batch": reward.first_batch, "expert_lora_modules": switched,
                "peak_gpu_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2)
                if torch.cuda.is_available() else None,

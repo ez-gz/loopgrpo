@@ -1,0 +1,4 @@
+passes,items,accuracy,shared_items,accuracy_shared,llama_cpp_accuracy_shared,diff,load_seconds,eval_seconds,gpu_gib,loop_flag_max_logit_diff_p1_p3,loop_flag_max_logit_diff_p3_p5
+1,48,0.2917,24,0.2917,0.25,0.0417,41,13,61.5,8.0157,2.9581
+3,48,0.5833,24,0.5833,0.625,-0.0417,41,28,63.1,8.0157,2.9581
+5,48,0.5833,24,0.625,,,41,39,64.2,8.0157,2.9581
