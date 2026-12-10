@@ -532,6 +532,10 @@ def train(args) -> None:
         train_dataset=Dataset.from_list(rows),
         peft_config=lora_config(cfg["lora"]),
         callbacks=[Heldout()])
+    # PEFT rebuilds each expert stack on every layer call; see expert_lora.py.
+    from . import expert_lora
+    switched = expert_lora.install(trainer.model)
+    print(f"expert LoRA on the activation path: {switched} modules", flush=True)
     if trainer.model.device.type != cfg["model"]["device"]:
         raise SystemExit(f"model is on {trainer.model.device.type}, config says "
                          f"{cfg['model']['device']}: pass --device")
@@ -553,7 +557,7 @@ def train(args) -> None:
                "no_signal_mean": sum(h["no_signal"] for h in hist) / len(hist),
                "train_reward_first10": sum(h["accuracy"] for h in hist[:10]) / len(hist[:10]),
                "train_reward_last10": sum(h["accuracy"] for h in hist[-10:]) / len(hist[-10:]),
-               "first_batch": reward.first_batch,
+               "first_batch": reward.first_batch, "expert_lora_modules": switched,
                "peak_gpu_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2)
                if torch.cuda.is_available() else None,
                "heldout_first": evals[0], "heldout_last": evals[-1]}

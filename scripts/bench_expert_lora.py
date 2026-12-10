@@ -37,11 +37,15 @@ def block(experts: int, impl: str, dtype, device):
 
 
 def add_lora(model, mode: str, rank: int):
-    if mode == "peft":
+    if mode in ("peft", "lowrank"):
         import peft
         cfg = peft.LoraConfig(r=rank, lora_alpha=2 * rank, target_modules=[],
                               target_parameters=["experts.gate_up_proj", "experts.down_proj"])
-        return peft.get_peft_model(model, cfg)
+        model = peft.get_peft_model(model, cfg)
+        if mode == "lowrank":  # the same adapter, applied to activations
+            from loopgrpo import expert_lora
+            assert expert_lora.install(model) == 1
+        return model
     for p in model.parameters():
         p.requires_grad_(False)
     return model
@@ -68,7 +72,7 @@ def run(mode: str, args) -> dict:
     model, text = block(args.experts, args.impl, dtype, args.device)
     model = add_lora(model, mode, args.rank)
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    base = model.base_model.model if mode == "peft" else model
+    base = model.base_model.model if mode in ("peft", "lowrank") else model
     x = torch.randn(1, args.tokens, text.hidden_size, device=args.device, dtype=dtype)
     x.requires_grad_(True)  # stands in for the layers below, so backward reaches the block input
     if args.device == "cuda":
@@ -103,7 +107,7 @@ def main() -> None:
     ap.add_argument("--dtype", default="bfloat16")
     ap.add_argument("--reps", type=int, default=2)
     ap.add_argument("--impl", default="grouped_mm", choices=["grouped_mm", "batched_mm", "eager"])
-    ap.add_argument("--modes", default="none,peft")
+    ap.add_argument("--modes", default="none,peft,lowrank")
     args = ap.parse_args()
     for mode in args.modes.split(","):
         print(json.dumps(run(mode, args)), flush=True)
