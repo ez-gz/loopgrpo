@@ -98,6 +98,29 @@ def run(mode: str, args) -> dict:
             "peak_gb": round(peak_gb(args.device), 2)}
 
 
+def zero_check(args) -> dict:
+    """A fresh adapter (B = 0) must leave the block's output bit for bit as it
+    was: PEFT's path, the activation path, and the block run twice."""
+    dtype = getattr(torch, args.dtype)
+    model, text = block(args.experts, args.impl, dtype, args.device)
+    torch.manual_seed(1)
+    x = torch.randn(1, args.tokens, text.hidden_size, device=args.device, dtype=dtype)
+    with torch.no_grad():
+        base, again = model["mlp"](x).float(), model["mlp"](x).float()
+        model = add_lora(model, "peft", args.rank)
+        mlp = model.base_model.model["mlp"]
+        merged = mlp(x).float()
+        from loopgrpo import expert_lora
+        expert_lora.install(model)
+        ours, ours_again = mlp(x).float(), mlp(x).float()
+    diff = (ours - base).abs()
+    return {"check": "zero_init", "tokens": args.tokens, "device": args.device, "dtype": args.dtype,
+            "base_repeats": torch.equal(base, again), "peft_equals_base": torch.equal(merged, base),
+            "lowrank_equals_base": torch.equal(ours, base), "lowrank_repeats": torch.equal(ours, ours_again),
+            "lowrank_max_diff": float(diff.max()), "lowrank_share_differing": float((diff > 0).float().mean()),
+            "base_abs_mean": float(base.abs().mean())}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--experts", type=int, default=128)
@@ -108,7 +131,11 @@ def main() -> None:
     ap.add_argument("--reps", type=int, default=2)
     ap.add_argument("--impl", default="grouped_mm", choices=["grouped_mm", "batched_mm", "eager"])
     ap.add_argument("--modes", default="none,peft,lowrank")
+    ap.add_argument("--zero-check", action="store_true")
     args = ap.parse_args()
+    if args.zero_check:
+        print(json.dumps(zero_check(args)), flush=True)
+        return
     for mode in args.modes.split(","):
         print(json.dumps(run(mode, args)), flush=True)
         if args.device == "cuda":
