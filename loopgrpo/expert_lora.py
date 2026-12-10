@@ -2,7 +2,7 @@
 
 PEFT adapts a bare parameter (`target_parameters`) by rebuilding the whole
 parameter, W + s * A @ B, each time its module is called. For the looped model
-that is a stack of 128 experts per layer call, 72 calls per forward at 3
+that is a stack of 128 experts per layer call, 48 calls per forward at 3
 passes, for a batch that routes a few hundred tokens. Measured on the Modal GPU
 (results/phase3.md): a GRPO step took 300 s and one sample's backward pass
 10 GiB. In BF16 the sum is also rounded weight by weight to W's precision
