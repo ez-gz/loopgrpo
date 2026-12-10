@@ -105,7 +105,8 @@ def gpu_check(repo: str, revision: str) -> dict:
     out = {"gpu": torch.cuda.get_device_name(0),
            "capability": list(torch.cuda.get_device_capability(0)),
            "memory_gb": round(torch.cuda.get_device_properties(0).total_memory / 2**30, 1),
-           "torch": torch.__version__, "cuda": torch.version.cuda,
+           # str(): TorchVersion pickles as a torch class, which the launcher cannot read back.
+           "torch": str(torch.__version__), "cuda": str(torch.version.cuda),
            "bf16_matmul_finite": bool(torch.isfinite((x @ x).float()).all())}
     try:
         snapshot_download(repo_id=repo, revision=revision, local_files_only=True)
