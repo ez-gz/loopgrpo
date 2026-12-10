@@ -39,7 +39,10 @@ import os
 import sys
 from pathlib import Path
 
-import modal
+# The workspace's default image builder (2023.12) is refused by this client; read at import.
+os.environ.setdefault("MODAL_IMAGE_BUILDER_VERSION", "2025.06")
+
+import modal  # noqa: E402
 
 LOCAL = modal.is_local()
 REPO = Path(__file__).resolve().parents[1] if LOCAL else Path("/repo")
