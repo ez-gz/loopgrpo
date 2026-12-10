@@ -8,7 +8,7 @@ passes, and 30 steps of GRPO at 3 passes moved held-out accuracy from 55.6% to 7
 planned (6 runs of 300 steps) would take about 105 to 120 GPU-hours against a cap of 50. The
 decision needed is the step count and the number of seeds; my recommendation is at the end.
 
-**Spend: 2.794 of the 4 GPU-hours, $11.79, in 18 jobs** (`results/phase3/jobs.csv`, from Modal's
+**Spend: 2.903 of the 4 GPU-hours, $12.25, in 19 jobs** (`results/phase3/jobs.csv`, from Modal's
 ledger). Phase 3 ran on Modal, one RTX PRO 6000 (96 GB) at $4.22 an hour, not on RunPod at $1.69 to
 $2.69 as the plan priced it. Four jobs failed: three ran out of memory while I looked for the
 largest batch that fits, and the first probe stopped after 70 seconds for a cause I did not record.
@@ -89,8 +89,15 @@ at every call and is bit-identical to the base model with a fresh adapter.
 **The memory ceiling is the prompt length, in generation.** Prompts run from 751 to 2,662 tokens
 (median 1,907), and the attention's relative-position bias builds tensors that grow with the
 square of that. Generating for 2 prompts at once (16 sequences) needs one 8.7 GiB allocation and
-fails; 8 sequences per round is the ceiling on this card, and 2 completions per backward pass fit
-where 4 did not. `configs/phase4_draft.yaml` now carries `micro_batch: 2`. Each step still
+fails; 8 sequences per round is the ceiling on this card. `configs/phase4_draft.yaml` now carries
+`micro_batch: 2`. On the new path 4 completions per backward pass also fit (`p3_probe_p3_mb4act`,
+2 steps): steps of 177 and 133 seconds against 187 and 146, about 7% faster, at a peak of 86.9 GiB
+against 78.1. The 30-step run peaked 4 GiB above its own probe, so 4 would leave about 5 GiB on a
+96 GB card over a long run; I kept 2. The micro-batch size also changes the update a little: the
+probe's first step sampled exactly what the micro_batch 2 runs sampled, and its second step did not
+(3 of 8 groups with signal against 5 of 8). I did not isolate the cause (the candidates are the
+loss being averaged per micro-batch and BF16 arithmetic depending on batch shape, as in the reload
+check below), so the 30-step result stands for micro_batch 2 only. Each step still
 processes about 120,000 prompt tokens to score answers of about 4 tokens, and that is what a step
 costs.
 

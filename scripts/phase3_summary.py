@@ -24,7 +24,7 @@ import json
 import sys
 from pathlib import Path
 
-RUNS = ["p3_probe_p1", "p3_probe_p3_act2", "p3_probe_p5", "p3_smoke"]
+RUNS = ["p3_probe_p1", "p3_probe_p3_act2", "p3_probe_p3_mb4act", "p3_probe_p5", "p3_smoke"]
 RELOADS = {"p3_reload_b4": 4, "p3_reload": 8}  # the saved adapter reloaded, by eval batch size
 GROUPS_PER_STEP = 8
 
@@ -111,7 +111,8 @@ def main() -> None:
             heldout.append({"run": name, "passes": card["passes"], **{k: round(v, 4) if isinstance(v, float) else v
                                                                       for k, v in r.items()}})
         probes.append({
-            "run": name, "passes": card["passes"], "git_sha": card["git_sha"][:7], "steps": summary["steps"],
+            "run": name, "passes": card["passes"], "micro_batch": card["config"]["grpo"]["micro_batch"],
+            "git_sha": card["git_sha"][:7], "steps": summary["steps"],
             "peak_gpu_gib": summary["peak_gpu_gb"], "weights_finite": summary["weights_finite"],
             "expert_lora_modules": summary["expert_lora_modules"],
             "groups_with_signal_mean": mean(s["groups_with_signal"] for s in per_step),

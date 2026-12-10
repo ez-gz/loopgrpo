@@ -62,7 +62,8 @@ grpo:
   # Measured in Phase 3 on the 96 GB card (results/phase3.md): prompts run to
   # 2,662 tokens and the attention's position bias grows with their square, so
   # 8 sequences per generation round is the ceiling (2 prompts at once ran out
-  # of memory), and 2 completions per backward pass fit where 4 did not.
+  # of memory). 4 completions per backward pass fit too, about 7% faster, but
+  # peak at 86.9 GiB against 78.1 in a 2-step probe: too close to the card.
   prompts_per_generation: 1
   micro_batch: 2
   gradient_checkpointing: true
