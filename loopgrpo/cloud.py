@@ -90,6 +90,10 @@ def run_job(argv: list[str], *, cwd: Path, runs_dir: Path, shape: dict,
     runs/modal_jobs.jsonl. `shape` is {"gpu", "cpu", "mem_gib"}: the container
     the job ran in, which is what the bill is computed from."""
     env = dict(os.environ, PYTHONUNBUFFERED="1")
+    # Prompts run from 750 to 2,660 tokens and the attention's position bias is
+    # quadratic in length, so allocation sizes vary widely: a probe died with
+    # 10 GiB reserved but unusable. PyTorch's own remedy for that fragmentation.
+    env.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     if not online:
         # weights are fetched to the volume by a CPU job; a GPU job that would
         # download them instead should fail in seconds, not bill for it
