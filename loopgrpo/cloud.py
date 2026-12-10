@@ -94,6 +94,11 @@ def run_job(argv: list[str], *, cwd: Path, runs_dir: Path, shape: dict,
         # weights are fetched to the volume by a CPU job; a GPU job that would
         # download them instead should fail in seconds, not bill for it
         env["HF_HUB_OFFLINE"] = "1"
+        # Transformers swaps in compiled kernels from the hub when a model enters training
+        # mode on CUDA, and offline that is an error (kernels-community/mamba-ssm, first
+        # Modal training job). Off: the reference PyTorch code, which is also what every
+        # earlier measurement used (the Mac, and inference on CUDA, which fell back to it).
+        env["USE_HUB_KERNELS"] = "NO"
     record = {"argv": argv, "started_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **shape}
     t0 = time.monotonic()
     rc = None
