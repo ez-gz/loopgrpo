@@ -1,0 +1,50 @@
+# The depth map: untrained, what do extra passes buy?
+#
+# Step 2 of the plan in docs/reviews/2026-12-10-review-2.md. The base model on
+# llama.cpp, passes 1 to 6, one greedy answer and 8 samples an item, 100 fresh
+# items a rung. Three questions, one per block:
+#   noref  sheets of independent lines. Longer sheets mean more places the
+#          fault can be; items.csv says where it was, so accuracy can be read
+#          by position (finding the line) apart from the sum on that line.
+#   ref    sheets whose faulty line uses an earlier result.
+#   chain  a small state machine run for h steps: the one bank here whose
+#          difficulty is the number of serial steps.
+#
+# Sheet lengths are the ones the generator has its own settings for (4, 6, 8,
+# 14, 22), plus the 3-line rung the training mix uses. Two things change with
+# length besides length, and the per-item table records both: sheets of up to
+# 6 lines use three-digit operands and longer ones four-digit, and the share
+# of large multiplications is 0 at 4 to 8 lines, 15% at 14, 30% at 22 and 70%
+# at 3 (`_sheet_cfg` in the generator).
+#
+# New seeds: nothing here repeats a training, held-out or earlier sweep item.
+seed_base: 90000
+samples_per_item: 8
+greedy: true
+temperature: 1.0
+max_tokens: 32
+passes: [1, 2, 3, 4, 5, 6]
+banks:
+  # plan entries are [difficulty, sheet lines, items per seed].
+  - name: recheck_v2_noref
+    bank: recheck_v2
+    n_items: 600
+    group_by: [rung, difficulty]
+    knobs:
+      plan:
+        "recheck_v2:noref": [[0.25, 3, 12], [0.5, 4, 12], [0.75, 6, 12], [1, 8, 12], [2, 14, 12], [3, 22, 12]]
+  - name: recheck_v2_ref
+    bank: recheck_v2
+    n_items: 400
+    group_by: [rung, difficulty]
+    knobs:
+      plan:
+        "recheck_v2:ref": [[0.5, 4, 12], [0.75, 6, 12], [1, 8, 12], [2, 14, 12]]
+  # rungs entries are [name, [step counts]]; 13 items a step count and seed.
+  - name: chain
+    bank: chain
+    n_items: 800
+    group_by: [rung]
+    knobs:
+      n_per_h: 13
+      rungs: [[h1, [1]], [h2, [2]], [h3, [3]], [h4, [4]], [h5, [5]], [h6, [6]], [h7, [7]], [h8, [8]]]
