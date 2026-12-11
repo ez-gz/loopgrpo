@@ -1,0 +1,13 @@
+2026-12-10 18:38:39 available memory 19% < 20%: killing 42136
+3.40.663.383 W srv          stop: cancel task, id_task = 5611
+3.40.685.476 I srv    operator(): operator(): cleaning up before exit...
+Received second interrupt, terminating immediately.
+memorystatus_level 60
+1.5 GiB OrbStack Helper
+0.3 GiB elastic-otel-collector
+0.3 GiB Google Chrome Helper (Aperitif Renderer)
+0.2 GiB Google Chrome
+0.2 GiB Slack Helper (Renderer)
+0.1 GiB Google Chrome Helper (Aperitif Renderer)
+0.1 GiB python3
+0.1 GiB Music
