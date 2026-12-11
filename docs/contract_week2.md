@@ -49,14 +49,15 @@ these:** _pending; `uv run python scripts/depth_map_report.py results/depth_map`
 Notation: B_k is the base model at k passes; A^j_k is the RL adapter trained at j passes and
 evaluated at k; g_j = A^j_j − B_j is an arm's gain at its own depth. All contrasts are paired by
 item on the primary pool, with 95% paired bootstrap intervals over items. Each is also computed
-for the supervised adapters (S^j_k) and reported beside its RL twin.
+for the supervised adapters (S^j_k) and reported beside its RL twin. `scripts/week2_summary.py`
+computes all of them; on step 1's rows it reproduces step 1's column below.
 
 | Hypothesis | Primary contrast | Read in | Step 1 (30 steps, 6+ line sheets) |
 |---|---|---|---|
 | H1, RL raises accuracy at the trained depth | A^3_3 − B_3 | step 5 (60 steps), step 7 | +2.9 |
 | H2a, substitution | closure (A^1_1 − B_1) / (B_3 − B_1) | step 6 | 0.30 [0.18, 0.45] |
 | H2a, gap after training | A^3_3 − A^1_1 | step 7 | +23.3 [16.7, 30.0] |
-| H2, the gain grows with depth | g_3 − g_1 | step 7 | −5.8 |
+| H2, the gain grows with depth | g_3 − g_1 | step 7 | −5.8 [−11.3, −0.8] |
 | H2b, unlock | g_5 − g_3 = (A^5_5 − A^3_3) − (B_5 − B_3) | step 7 | none |
 | H3, transfer | A^5_3 − A^1_3 | step 7 | none (A^3_3 − A^1_3 was −4.2) |
 
