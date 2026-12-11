@@ -95,9 +95,15 @@ shown and +22 to +24 at a quarter, all intervals clear of 0. At 75% shown the re
 worth 2 points and no interval excludes 0.
 
 So the deeper model does not write a more useful CoT, and it does not need its own. It does more
-with the same partial text. Since a 3-pass model with thinking off already beats a 1-pass model by
-16 points, the plain reading is that extra passes add computation that never reaches the page,
-and that this computation is what fills in for the missing text.
+with the same partial text. That is not evidence that depth fills in for missing text. A 3-pass
+model with thinking off already beats a 1-pass model by 16 points, about the margin it has with
+half or a quarter of a CoT shown, and with a quarter shown accuracy is close to thinking off at
+both depths (25% against 24% at 1 pass, 46% against 40% at 3). The simpler reading is that the
+3-pass model is a better solver with or without a CoT, and the two effects add.
+
+Corrected 2026-12-10 after review (`docs/reviews/2026-12-10-review-1.md`). This paragraph used to
+say that extra passes add computation that "fills in for the missing text". The data do not show
+that.
 
 ## 3. What the CoT tells you about the answer
 

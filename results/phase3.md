@@ -172,6 +172,12 @@ and control banks are not fixed yet, so this could be off by half in either dire
 
 ## Recommendation
 
+**Superseded 2026-12-10.** Two reviews of the project (`docs/reviews/2026-12-10-review-1.md`,
+`2026-12-10-review-2.md`) found that Phase 4 as drafted compares pass counts on tasks where the
+comparison is confounded, and that this recommendation rested on a gain that came mostly from a
+copy task (`recon:tier1`, 17 of the 25 items). The recommendation below is withdrawn; it is kept
+as written for the record.
+
 **Set every arm to 150 steps, run one seed first, and approve only the sentinel now.**
 
 - The plan already makes p3 seed 0 for 150 steps the first run, and lets the step count be cut
