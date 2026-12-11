@@ -21,6 +21,7 @@ The optimizer is the one TRL's trainer builds by default: AdamW, constant
 learning rate, no weight decay, gradient norm clipped at 1.
 """
 import argparse
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -88,7 +89,7 @@ def train(args) -> None:
     if steps * per_step > len(rows):
         raise SystemExit(f"{steps} steps need {steps * per_step} items; the config has {len(rows)}")
     print(f"{len(rows)} training items, {len(held)} held-out; objective {args.objective}", flush=True)
-    card = {**cfg, "trainer": "prompt_step", "objective": args.objective,
+    card = {**cfg, "trainer": "prompt_step", "objective": args.objective, "coin_reward": args.coin_reward,
             "model_commit": getattr(base.config, "_commit_hash", None),
             "versions": {"torch": torch.__version__, "transformers": transformers.__version__,
                          "peft": peft.__version__}}
@@ -128,6 +129,9 @@ def train(args) -> None:
                                            max_new_tokens=g["max_completion_length"],
                                            temperature=g["temperature"], stop_ids=m.cut_ids)
                 scored = [T.sample_row(tok, m, ids, row) for ids in completions]
+                if args.coin_reward:  # train_grpo's plumbing check: a coin on each completion's tokens
+                    for r, ids in zip(scored, completions, strict=True):
+                        r["reward"] = float(hashlib.sha256(bytes(str(list(ids)), "ascii")).digest()[0] & 1)
                 with samples_path.open("a") as f:  # raw rows: under runs/, never committed
                     for r in scored:
                         f.write(json.dumps({"call": len(history), "gold": item.get("answer"), **r}) + "\n")
@@ -147,14 +151,18 @@ def train(args) -> None:
             loss.backward()
             used += 1
             if args.objective == "supervised":
-                history.append({"accuracy": float("nan"), "no_signal": 0.0, "loss": float(loss) * per_step})
-        norm = float(torch.nn.utils.clip_grad_norm_(params, MAX_GRAD_NORM)) if used else 0.0
+                history.append({"no_signal": 0.0, "loss": float(loss) * per_step})
+        if not used:  # TRL steps on a zero gradient here too: Adam's momentum still moves
+            for p in params:
+                p.grad = torch.zeros_like(p)
+        norm = float(torch.nn.utils.clip_grad_norm_(params, MAX_GRAD_NORM))
         opt.step()
         opt.zero_grad(set_to_none=True)
         group = history[-per_step:]
+        key = "accuracy" if args.objective == "rl" else "loss"  # sampled reward, or the gold answer's loss
         line = {"step": step, "seconds": round(time.time() - t0, 1), "prompts_used": used,
                 "grad_norm": round(norm, 4),
-                "reward": round(sum(h["accuracy"] for h in group) / len(group), 4),
+                key: round(sum(h[key] for h in group) / len(group), 4),
                 "peak_gpu_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2)
                 if device.type == "cuda" else None}
         step_log.append(line)
@@ -170,8 +178,8 @@ def train(args) -> None:
                "max_weight_change": change,
                "weights_finite": all(bool(torch.isfinite(a).all()) for a in after),
                "no_signal_mean": sum(h["no_signal"] for h in history) / len(history),
-               "train_reward_first10_steps": sum(h["accuracy"] for h in history[:ten]) / len(history[:ten]),
-               "train_reward_last10_steps": sum(h["accuracy"] for h in history[-ten:]) / len(history[-ten:]),
+               f"train_{key}_first10_steps": sum(h[key] for h in history[:ten]) / len(history[:ten]),
+               f"train_{key}_last10_steps": sum(h[key] for h in history[-ten:]) / len(history[-ten:]),
                "step_seconds_median": sorted(s["seconds"] for s in step_log)[len(step_log) // 2],
                "expert_lora_modules": switched, "peak_gpu_gb": step_log[-1]["peak_gpu_gb"],
                "heldout_first": evals[0], "heldout_last": evals[-1]}
@@ -192,6 +200,8 @@ def main() -> None:
                    help="override one config value by dotted path; repeatable")
     p.add_argument("--name", help="override the run name (and default run directory)")
     p.add_argument("--no-track", action="store_true", help="accepted for symmetry; this trainer never tracks")
+    p.add_argument("--coin-reward", action="store_true",
+                   help="reward a coin flip on each completion's tokens: exercises the loss path")
     p.add_argument("--heldout-limit", type=int, help="held-out items to score, for a smoke run")
     train(p.parse_args())
 
