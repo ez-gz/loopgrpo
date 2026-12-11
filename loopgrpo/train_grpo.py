@@ -384,6 +384,12 @@ def load_model(mc: dict):
     got = getattr(model.config.get_text_config(), "loop_num_passes", None)
     if mc.get("passes") is not None and got != mc["passes"]:
         raise SystemExit(f"model loaded at {got} passes, config asked for {mc['passes']}")
+    attention = mc.get("attention", "eager")
+    if attention == "flex":  # the fused kernel (flex_attn.py); results/flex_attn.md has the numbers
+        from . import flex_attn
+        flex_attn.install(model)
+    elif attention != "eager":
+        raise SystemExit(f"model.attention is eager or flex, not {attention!r}")
     return model
 
 

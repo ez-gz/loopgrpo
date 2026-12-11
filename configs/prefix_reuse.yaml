@@ -1,0 +1,24 @@
+# Does llama.cpp reuse the shots that consecutive items share?
+#
+# Shots are about 75% of every prompt, and one generator seed's shot set
+# covers a median of 24 recheck items (120 sudoku). The sweep sends items back
+# to back on one slot, so a server that keeps the common prefix would only
+# process each item's own tail. Rows from earlier surveys show each item's
+# first sample with no cached tokens. Two queue jobs run this config, with the
+# server's default flags and with --swa-full (20 of 24 layers use a 1,024-token
+# window, and llama.cpp may refuse a partial reuse of a window cache it has
+# trimmed). scripts/prefix_reuse_report.py reads cached tokens per sample.
+seed_base: 90000
+samples_per_item: 2
+greedy: false
+temperature: 1.0
+max_tokens: 32
+passes: [3]
+banks:
+  - name: recheck_v2_noref
+    bank: recheck_v2
+    n_items: 12
+    group_by: [rung, difficulty]
+    knobs:
+      plan:
+        "recheck_v2:noref": [[1, 8, 12]]
