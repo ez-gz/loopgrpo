@@ -1,0 +1,64 @@
+# Step 1 of the plan in docs/reviews/2026-12-10-review-2.md: the cross-pass eval.
+#
+# The base model and the two 30-step adapters (p3_smoke, trained at 3 passes,
+# and p3_smoke_p1, its twin trained at 1 pass) each answer the same held-out
+# items at 1, 3 and 5 passes, greedy:
+#
+#   python -m loopgrpo.stack_check tf --config configs/p1_twin_eval.yaml --passes 1 3 5 \
+#       --limit 48 --experts dense --device cuda --batch-size 4 [--adapter DIR] --out runs/NAME
+#
+# The first three tasks are phase4_draft.yaml's, word for word, so their 144
+# held-out items are the ones both training runs were scored on. `train` is
+# only here because held-out items are drawn from its tasks; nothing trains
+# on this file.
+base: phase4_draft.yaml
+name: p1_twin_eval
+train:
+  seed_base: 30000
+  tasks:
+    # Rungs from configs/train_mix.yaml, 800 items a bank: 300 steps x 8 items.
+    # plan entries are [difficulty, sheet lines, items per seed].
+    - name: recheck_v2
+      bank: recheck_v2
+      n_items: 800
+      group_by: [rung, difficulty]
+      knobs:
+        plan:
+          "recheck_v2:ref": [[0.5, 4, 12]]
+          "recheck_v2:noref": [[0.25, 3, 12]]
+    # composition entries are [template, tier, items per seed, rung].
+    - name: recon
+      bank: recon
+      n_items: 800
+      group_by: [rung]
+      knobs:
+        composition:
+          - [restate, 1, 24, "recon:tier1"]
+    # default dials: rungs d1 to d6 (4x4, 6x6 and 9x9 grids).
+    - name: sudoku
+      bank: sudoku
+      n_items: 800
+      group_by: [rung]
+    # Harder rungs, never trained on. One task a rung, so each gets the full
+    # held-out count. Sheets of 6 lines or more are where the substitution
+    # question is read (review 2): on 3 lines the fault is always the last line.
+    - {name: noref_4, bank: recheck_v2, n_items: 800, group_by: [rung, difficulty],
+       knobs: {plan: {"recheck_v2:noref": [[0.5, 4, 12]]}}}
+    - {name: noref_6, bank: recheck_v2, n_items: 800, group_by: [rung, difficulty],
+       knobs: {plan: {"recheck_v2:noref": [[0.75, 6, 12]]}}}
+    - {name: noref_8, bank: recheck_v2, n_items: 800, group_by: [rung, difficulty],
+       knobs: {plan: {"recheck_v2:noref": [[1, 8, 12]]}}}
+    - {name: noref_14, bank: recheck_v2, n_items: 800, group_by: [rung, difficulty],
+       knobs: {plan: {"recheck_v2:noref": [[2, 14, 12]]}}}
+    - {name: ref_6, bank: recheck_v2, n_items: 800, group_by: [rung, difficulty],
+       knobs: {plan: {"recheck_v2:ref": [[0.75, 6, 12]]}}}
+    - {name: ref_8, bank: recheck_v2, n_items: 800, group_by: [rung, difficulty],
+       knobs: {plan: {"recheck_v2:ref": [[1, 8, 12]]}}}
+    - name: recon_t4core
+      bank: recon
+      n_items: 800
+      group_by: [rung]
+      knobs:
+        composition:
+          - [basis, 4, 12, "recon:t4core"]
+          - [entity, 4, 12, "recon:t4core"]
