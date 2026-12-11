@@ -116,6 +116,8 @@ phase6a_b_read_p5|CONFIG=configs/phase6a_cuts_b.yaml STAGES=readers PASSES=5 scr
 # on sheets by fault position and on the chain bank at 1 to 8 steps. First a smoke run: 2 items an
 # entry at 1 and 6 passes (6 has never been served here; chain has never been through llama.cpp).
 depth_map_smoke|LIMIT=2 PASSES="1 6" scripts/run_sweep.sh configs/depth_map.yaml depth_map_smoke
+prefix_reuse_default|PASSES="3" scripts/run_sweep.sh configs/prefix_reuse.yaml prefix_reuse_default && uv run python scripts/prefix_reuse_report.py runs/prefix_reuse_default/Q8_0 results/prefix_reuse/default.json
+prefix_reuse_swafull|PASSES="3" LOOPGRPO_EXTRA_ARGS="--swa-full" scripts/run_sweep.sh configs/prefix_reuse.yaml prefix_reuse_swafull && uv run python scripts/prefix_reuse_report.py runs/prefix_reuse_swafull/Q8_0 results/prefix_reuse/swafull.json
 # Then the map, 1,800 items a pass count, the trained pass counts first. About 30 hours in all.
 # Each job rewrites results/depth_map/sweep_summary.csv and items.csv over every pass count done.
 depth_map_p135|PASSES="1 3 5" scripts/run_sweep.sh configs/depth_map.yaml depth_map
