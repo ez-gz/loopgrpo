@@ -17,7 +17,7 @@ COMMON=(--max-steps 2 --heldout-limit 2 --no-track)
 run() { # run <name> <module> <config> [args...]
   local name="$1" module="$2" config="$3"; shift 3
   echo "== $name" >&2
-  uv run python -m "loopgrpo.$module" --config "$config" "${COMMON[@]}" --name "$name" \
+  python -m "loopgrpo.$module" --config "$config" "${COMMON[@]}" --name "$name" \
     --out "$OUT/$name" "$@" > "$OUT/logs/$name.log" 2>&1
   echo "$?" > "$OUT/$name.exit"
 }
@@ -30,7 +30,7 @@ for p in 1 3 5; do
 done
 run po_mix_p3 train_prompt configs/phase4_draft.yaml
 
-uv run python - "$OUT" <<'EOF'
+python - "$OUT" <<'EOF'
 import csv, json, re, sys
 from pathlib import Path
 out = Path(sys.argv[1])
@@ -62,4 +62,5 @@ with (out / "step3.csv").open("w", newline="") as f:
     w.writeheader()
     w.writerows({c: r.get(c) for c in cols} for r in rows)
 print((out / "step3.csv").read_text())
+sys.exit(1 if any(r["exit"] != "0" for r in rows) else 0)
 EOF
