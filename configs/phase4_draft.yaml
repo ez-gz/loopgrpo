@@ -62,6 +62,9 @@ heldout:
 grpo:
   num_generations: 8
   prompts_per_step: 8
+  # rl in train_prompt only: 0 takes prompts_per_step prompts a step; N > 0
+  # draws until prompts_per_step have mixed rewards, at most N (dynamic sampling).
+  max_draws_per_step: 0
   # Measured in Phase 3 on the 96 GB card (results/phase3.md): prompts run to
   # 2,662 tokens and the attention's position bias grows with their square, so
   # 8 sequences per generation round is the ceiling (2 prompts at once ran out

@@ -414,6 +414,8 @@ def _grpo_args(cfg: dict, out: Path, track: bool) -> dict:
     per_step = g["prompts_per_step"] * group
     if per_gen % micro or per_step % per_gen:
         raise SystemExit("micro_batch must divide a generation, and a generation the step")
+    if g.get("max_draws_per_step"):
+        raise SystemExit("grpo.max_draws_per_step (dynamic sampling) is train_prompt's; set it to 0 here")
     return {
         "output_dir": str(out / "trainer"), "run_name": cfg["name"], "seed": cfg["seed"],
         "learning_rate": g["learning_rate"], "lr_scheduler_type": "constant",

@@ -17,6 +17,12 @@ Two objectives share the step:
     supervised  the gold answer as the only completion, weight 1: the control
                 arm. Same prompts, in the same order, and every prompt counts.
 
+Prompts come off one stream, the config's whole task mix shuffled once. A step
+takes `prompts_per_step` of them, or with `grpo.max_draws_per_step` N > 0 (rl
+only: dynamic sampling) keeps drawing until `prompts_per_step` have mixed
+rewards or N have been drawn. train_groups.jsonl has one line per drawn prompt
+with its step and rung; the summary counts drawn and kept prompts by rung.
+
 The optimizer is the one TRL's trainer builds by default: AdamW, constant
 learning rate, no weight decay, gradient norm clipped at 1.
 """
@@ -24,6 +30,7 @@ import argparse
 import hashlib
 import json
 import time
+from collections import Counter
 from pathlib import Path
 
 from . import expert_lora, metrics, runcard
@@ -44,6 +51,17 @@ def gold_ids(tok, m: T.Markers, answer, template_kwargs: dict) -> list[int]:
     if not after or after[0] not in m.cut_ids:
         raise SystemExit("the chat template does not close an answer turn with a stop marker")
     return tok(text, add_special_tokens=False)["input_ids"] + [after[0]]
+
+
+def fill_step(rows: list, start: int, per_step: int, limit: int, use) -> tuple[int, int]:
+    """Hand rows[start:] one at a time to `use`, which trains on a row and says
+    whether it counted, until `per_step` have counted or `limit` have been
+    drawn. Returns (drawn, counted)."""
+    drawn = counted = 0
+    while counted < per_step and drawn < limit:
+        counted += bool(use(rows[start + drawn]))
+        drawn += 1
+    return drawn, counted
 
 
 def train(args) -> None:
@@ -88,9 +106,14 @@ def train(args) -> None:
         held_recs = held_recs[: args.heldout_limit]
     held = T.to_rows(held_recs, tok, tk)
     per_step, steps = g["prompts_per_step"], g["max_steps"]
-    if steps * per_step > len(rows):
-        raise SystemExit(f"{steps} steps need {steps * per_step} items; the config has {len(rows)}")
-    print(f"{len(rows)} training items, {len(held)} held-out; objective {args.objective}", flush=True)
+    limit = g.get("max_draws_per_step", 0) if args.objective == "rl" else 0
+    if limit and limit < per_step:
+        raise SystemExit(f"grpo.max_draws_per_step {limit} is below prompts_per_step {per_step}")
+    limit = limit or per_step
+    if steps * limit > len(rows):  # checked before the model loads: a run never stops short
+        raise SystemExit(f"{steps} steps draw up to {steps * limit} items; the config has {len(rows)}")
+    print(f"{len(rows)} training items, {len(held)} held-out; objective {args.objective}, "
+          f"{per_step} prompts a step from at most {limit} drawn", flush=True)
     card = {**cfg, "trainer": "prompt_step", "objective": args.objective, "coin_reward": args.coin_reward,
             "model_commit": getattr(base.config, "_commit_hash", None),
             "versions": {"torch": torch.__version__, "transformers": transformers.__version__,
@@ -118,51 +141,56 @@ def train(args) -> None:
             f.write(json.dumps(res) + "\n")
         print("heldout", json.dumps(res), flush=True)
 
-    heldout(0)
-    for step in range(1, steps + 1):
-        t0 = time.time()
-        used = 0
-        for row in rows[(step - 1) * per_step: step * per_step]:
-            prompt = tok(row["prompt"], return_tensors="pt", add_special_tokens=False)["input_ids"].to(device)
-            item = json.loads(row["item"])
-            if args.objective == "rl":
-                with torch.autocast("cuda", dtype=torch.bfloat16, enabled=half):
-                    completions = S.sample(model, prompt, g["num_generations"], generator=sampler,
-                                           max_new_tokens=g["max_completion_length"],
-                                           temperature=g["temperature"], stop_ids=m.cut_ids)
-                scored = [T.sample_row(tok, m, ids, row) for ids in completions]
-                if args.coin_reward:  # train_grpo's plumbing check: a coin on each completion's tokens
-                    for r, ids in zip(scored, completions, strict=True):
-                        r["reward"] = float(hashlib.sha256(bytes(str(list(ids)), "ascii")).digest()[0] & 1)
-                with samples_path.open("a") as f:  # raw rows: under runs/, never committed
-                    for r in scored:
-                        f.write(json.dumps({"call": len(history), "gold": item.get("answer"), **r}) + "\n")
-                s = metrics.summarize(scored)
-                s["no_signal"] = 1.0 - s["reward_mixed"]
-                history.append(s)
-                weights = S.advantages(torch.tensor([r["reward"] for r in scored], device=device))
-                if s["no_signal"]:
-                    continue
-            else:
-                completions = [gold_ids(tok, m, item["answer"], tk)]
-                weights = torch.ones(1, device=device)
-            ids, mask = S.pad(completions, tok.pad_token_id, device)
+    def train_on(row: dict, step: int) -> bool:
+        """Sample (rl) or take the gold answer (supervised) for one prompt and
+        add its gradient. False when the prompt has no signal."""
+        prompt = tok(row["prompt"], return_tensors="pt", add_special_tokens=False)["input_ids"].to(device)
+        item = json.loads(row["item"])
+        where = {"step": step, "rung": row["rung"], "bank": row["bank"]}
+        if args.objective == "rl":
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=half):
-                loss = S.backward(model, prompt, ids, lambda lp, mask=mask, weights=weights:
-                                  S.loss(lp, mask, weights, per_step), g["temperature"])
-            used += 1
-            if args.objective == "supervised":
-                history.append({"no_signal": 0.0, "loss": float(loss) * per_step})
+                completions = S.sample(model, prompt, g["num_generations"], generator=sampler,
+                                       max_new_tokens=g["max_completion_length"],
+                                       temperature=g["temperature"], stop_ids=m.cut_ids)
+            scored = [T.sample_row(tok, m, ids, row) for ids in completions]
+            if args.coin_reward:  # train_grpo's plumbing check: a coin on each completion's tokens
+                for r, ids in zip(scored, completions, strict=True):
+                    r["reward"] = float(hashlib.sha256(bytes(str(list(ids)), "ascii")).digest()[0] & 1)
+            with samples_path.open("a") as f:  # raw rows: under runs/, never committed
+                for r in scored:
+                    f.write(json.dumps({"call": len(history), "gold": item.get("answer"), **r}) + "\n")
+            s = metrics.summarize(scored)
+            history.append({**s, **where, "no_signal": 1.0 - s["reward_mixed"]})
+            if history[-1]["no_signal"]:
+                return False
+            weights = S.advantages(torch.tensor([r["reward"] for r in scored], device=device))
+        else:
+            completions = [gold_ids(tok, m, item["answer"], tk)]
+            weights = torch.ones(1, device=device)
+        ids, mask = S.pad(completions, tok.pad_token_id, device)
+        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=half):
+            loss = S.backward(model, prompt, ids, lambda lp: S.loss(lp, mask, weights, per_step),
+                              g["temperature"])
+        if args.objective == "supervised":
+            history.append({**where, "no_signal": 0.0, "loss": float(loss) * per_step})
+        return True
+
+    heldout(0)
+    start = 0
+    for step in range(1, steps + 1):
+        t0, first = time.time(), len(history)
+        drawn, used = fill_step(rows, start, per_step, limit, lambda row, step=step: train_on(row, step))
+        start += drawn
         if not used:  # TRL steps on a zero gradient here too: Adam's momentum still moves
             for p in params:
                 p.grad = torch.zeros_like(p)
         norm = float(torch.nn.utils.clip_grad_norm_(params, MAX_GRAD_NORM))
         opt.step()
         opt.zero_grad(set_to_none=True)
-        group = history[-per_step:]
+        group = history[first:]
         key = "accuracy" if args.objective == "rl" else "loss"  # sampled reward, or the gold answer's loss
-        line = {"step": step, "seconds": round(time.time() - t0, 1), "prompts_used": used,
-                "grad_norm": round(norm, 4),
+        line = {"step": step, "seconds": round(time.time() - t0, 1), "prompts_drawn": drawn,
+                "prompts_used": used, "grad_norm": round(norm, 4),
                 key: round(sum(h[key] for h in group) / len(group), 4),
                 "peak_gpu_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2)
                 if device.type == "cuda" else None}
@@ -174,13 +202,17 @@ def train(args) -> None:
 
     after = [p.detach().float().cpu() for p in params]
     change = max(float((a - b).abs().max()) for a, b in zip(after, before, strict=True))
-    ten = 10 * per_step
+    head = [h[key] for h in history if h["step"] <= 10]
+    tail = [h[key] for h in history if h["step"] > steps - 10]
     summary = {"name": cfg["name"], "trainer": "prompt_step", "objective": args.objective, "steps": steps,
                "max_weight_change": change,
                "weights_finite": all(bool(torch.isfinite(a).all()) for a in after),
                "no_signal_mean": sum(h["no_signal"] for h in history) / len(history),
-               f"train_{key}_first10_steps": sum(h[key] for h in history[:ten]) / len(history[:ten]),
-               f"train_{key}_last10_steps": sum(h[key] for h in history[-ten:]) / len(history[-ten:]),
+               "prompts_drawn": len(history),
+               "drawn_by_rung": dict(Counter(h["rung"] for h in history)),
+               "kept_by_rung": dict(Counter(h["rung"] for h in history if not h["no_signal"])),
+               f"train_{key}_first10_steps": sum(head) / len(head),
+               f"train_{key}_last10_steps": sum(tail) / len(tail),
                "step_seconds_median": sorted(s["seconds"] for s in step_log)[len(step_log) // 2],
                "expert_lora_modules": switched, "peak_gpu_gb": step_log[-1]["peak_gpu_gb"],
                "heldout_first": evals[0], "heldout_last": evals[-1]}
