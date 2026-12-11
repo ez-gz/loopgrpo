@@ -1,0 +1,145 @@
+group,model,eval_passes,n,right,accuracy
+recheck_v2:noref_3,base,1,24,6,0.25
+recheck_v2:noref_3,base,3,24,16,0.6667
+recheck_v2:noref_3,base,5,24,16,0.6667
+recheck_v2:noref_3,a3,1,24,10,0.4167
+recheck_v2:noref_3,a3,3,24,18,0.75
+recheck_v2:noref_3,a3,5,24,18,0.75
+recheck_v2:noref_3,a1,1,24,20,0.8333
+recheck_v2:noref_3,a1,3,24,19,0.7917
+recheck_v2:noref_3,a1,5,24,19,0.7917
+recheck_v2:ref_4,base,1,24,5,0.2083
+recheck_v2:ref_4,base,3,24,14,0.5833
+recheck_v2:ref_4,base,5,24,14,0.5833
+recheck_v2:ref_4,a3,1,24,6,0.25
+recheck_v2:ref_4,a3,3,24,15,0.625
+recheck_v2:ref_4,a3,5,24,17,0.7083
+recheck_v2:ref_4,a1,1,24,12,0.5
+recheck_v2:ref_4,a1,3,24,15,0.625
+recheck_v2:ref_4,a1,5,24,16,0.6667
+recon,base,1,48,12,0.25
+recon,base,3,48,32,0.6667
+recon,base,5,48,40,0.8333
+recon,a3,1,48,16,0.3333
+recon,a3,3,48,45,0.9375
+recon,a3,5,48,48,1.0
+recon,a1,1,48,29,0.6042
+recon,a1,3,48,39,0.8125
+recon,a1,5,48,46,0.9583
+sudoku,base,1,48,15,0.3125
+sudoku,base,3,48,21,0.4375
+sudoku,base,5,48,18,0.375
+sudoku,a3,1,48,14,0.2917
+sudoku,a3,3,48,23,0.4792
+sudoku,a3,5,48,20,0.4167
+sudoku,a1,1,48,19,0.3958
+sudoku,a1,3,48,22,0.4583
+sudoku,a1,5,48,22,0.4583
+noref_4,base,1,48,4,0.0833
+noref_4,base,3,48,28,0.5833
+noref_4,base,5,48,28,0.5833
+noref_4,a3,1,48,7,0.1458
+noref_4,a3,3,48,32,0.6667
+noref_4,a3,5,48,30,0.625
+noref_4,a1,1,48,16,0.3333
+noref_4,a1,3,48,30,0.625
+noref_4,a1,5,48,31,0.6458
+noref_6,base,1,48,0,0.0
+noref_6,base,3,48,21,0.4375
+noref_6,base,5,48,27,0.5625
+noref_6,a3,1,48,1,0.0208
+noref_6,a3,3,48,21,0.4375
+noref_6,a3,5,48,28,0.5833
+noref_6,a1,1,48,4,0.0833
+noref_6,a1,3,48,24,0.5
+noref_6,a1,5,48,27,0.5625
+noref_8,base,1,48,3,0.0625
+noref_8,base,3,48,20,0.4167
+noref_8,base,5,48,25,0.5208
+noref_8,a3,1,48,4,0.0833
+noref_8,a3,3,48,24,0.5
+noref_8,a3,5,48,26,0.5417
+noref_8,a1,1,48,4,0.0833
+noref_8,a1,3,48,26,0.5417
+noref_8,a1,5,48,28,0.5833
+noref_14,base,1,48,0,0.0
+noref_14,base,3,48,11,0.2292
+noref_14,base,5,48,16,0.3333
+noref_14,a3,1,48,0,0.0
+noref_14,a3,3,48,13,0.2708
+noref_14,a3,5,48,16,0.3333
+noref_14,a1,1,48,2,0.0417
+noref_14,a1,3,48,15,0.3125
+noref_14,a1,5,48,17,0.3542
+ref_6,base,1,48,5,0.1042
+ref_6,base,3,48,22,0.4583
+ref_6,base,5,48,17,0.3542
+ref_6,a3,1,48,8,0.1667
+ref_6,a3,3,48,21,0.4375
+ref_6,a3,5,48,20,0.4167
+ref_6,a1,1,48,16,0.3333
+ref_6,a1,3,48,22,0.4583
+ref_6,a1,5,48,20,0.4167
+ref_8,base,1,48,1,0.0208
+ref_8,base,3,48,5,0.1042
+ref_8,base,5,48,9,0.1875
+ref_8,a3,1,48,2,0.0417
+ref_8,a3,3,48,7,0.1458
+ref_8,a3,5,48,9,0.1875
+ref_8,a1,1,48,4,0.0833
+ref_8,a1,3,48,9,0.1875
+ref_8,a1,5,48,8,0.1667
+recon_t4core,base,1,48,3,0.0625
+recon_t4core,base,3,48,11,0.2292
+recon_t4core,base,5,48,19,0.3958
+recon_t4core,a3,1,48,4,0.0833
+recon_t4core,a3,3,48,19,0.3958
+recon_t4core,a3,5,48,27,0.5625
+recon_t4core,a1,1,48,5,0.1042
+recon_t4core,a1,3,48,17,0.3542
+recon_t4core,a1,5,48,28,0.5833
+trained mix (3 banks),base,1,144,38,0.2639
+trained mix (3 banks),base,3,144,83,0.5764
+trained mix (3 banks),base,5,144,88,0.6111
+trained mix (3 banks),a3,1,144,46,0.3194
+trained mix (3 banks),a3,3,144,101,0.7014
+trained mix (3 banks),a3,5,144,103,0.7153
+trained mix (3 banks),a1,1,144,80,0.5556
+trained mix (3 banks),a1,3,144,95,0.6597
+trained mix (3 banks),a1,5,144,103,0.7153
+"trained mix, no recon",base,1,96,26,0.2708
+"trained mix, no recon",base,3,96,51,0.5312
+"trained mix, no recon",base,5,96,48,0.5
+"trained mix, no recon",a3,1,96,30,0.3125
+"trained mix, no recon",a3,3,96,56,0.5833
+"trained mix, no recon",a3,5,96,55,0.5729
+"trained mix, no recon",a1,1,96,51,0.5312
+"trained mix, no recon",a1,3,96,56,0.5833
+"trained mix, no recon",a1,5,96,57,0.5938
+sheets of 6+ lines,base,1,240,9,0.0375
+sheets of 6+ lines,base,3,240,79,0.3292
+sheets of 6+ lines,base,5,240,94,0.3917
+sheets of 6+ lines,a3,1,240,15,0.0625
+sheets of 6+ lines,a3,3,240,86,0.3583
+sheets of 6+ lines,a3,5,240,99,0.4125
+sheets of 6+ lines,a1,1,240,30,0.125
+sheets of 6+ lines,a1,3,240,96,0.4
+sheets of 6+ lines,a1,5,240,100,0.4167
+harder rungs (7),base,1,336,16,0.0476
+harder rungs (7),base,3,336,118,0.3512
+harder rungs (7),base,5,336,141,0.4196
+harder rungs (7),a3,1,336,26,0.0774
+harder rungs (7),a3,3,336,137,0.4077
+harder rungs (7),a3,5,336,156,0.4643
+harder rungs (7),a1,1,336,51,0.1518
+harder rungs (7),a1,3,336,143,0.4256
+harder rungs (7),a1,5,336,159,0.4732
+all 480,base,1,480,54,0.1125
+all 480,base,3,480,201,0.4188
+all 480,base,5,480,229,0.4771
+all 480,a3,1,480,72,0.15
+all 480,a3,3,480,238,0.4958
+all 480,a3,5,480,259,0.5396
+all 480,a1,1,480,131,0.2729
+all 480,a1,3,480,238,0.4958
+all 480,a1,5,480,262,0.5458
