@@ -1,0 +1,6 @@
+p3: 10/12 items, 20 new samples, 37s
+p3: 12/12 items, 24 new samples, 44s
+24 samples -> results/prefix_reuse_default/sweep_summary.csv (2 cells)
+12 item rows -> results/prefix_reuse_default/items.csv
+done: results/prefix_reuse_default/sweep_summary.csv
+{"run": "runs/prefix_reuse_default/Q8_0", "first_sample_of_item": {"n": 12, "prompt_tokens_median": 846.0, "processed_median": 509.0, "cached_median": 338.0, "share_mostly_cached": 0.0, "prompt_ms_median": 2697.7495}, "later_samples": {"n": 12, "prompt_tokens_median": 846.0, "processed_median": 4.0, "cached_median": 842.0, "share_mostly_cached": 1.0, "prompt_ms_median": 148.55849999999998}}
