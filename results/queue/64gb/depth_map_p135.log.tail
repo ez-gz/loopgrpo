@@ -1,0 +1,48 @@
+p1: 10/1800 items, 90 new samples, 26s
+p1: 20/1800 items, 180 new samples, 57s
+p1: 30/1800 items, 270 new samples, 84s
+p1: 40/1800 items, 360 new samples, 115s
+p1: 50/1800 items, 450 new samples, 143s
+p1: 60/1800 items, 540 new samples, 171s
+p1: 70/1800 items, 630 new samples, 206s
+Traceback (most recent call last):
+  File "/Users/griffin/.worktrees/loopgrpo/64gb-runner/loopgrpo/clients/llamacpp.py", line 52, in _call
+    with urllib.request.urlopen(req, timeout=self.timeout) as r:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/griffin/.local/share/uv/python/cpython-3.11-macos-aarch64-none/lib/python3.11/urllib/request.py", line 216, in urlopen
+    return opener.open(url, data, timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/griffin/.local/share/uv/python/cpython-3.11-macos-aarch64-none/lib/python3.11/urllib/request.py", line 525, in open
+    response = meth(req, response)
+               ^^^^^^^^^^^^^^^^^^^
+  File "/Users/griffin/.local/share/uv/python/cpython-3.11-macos-aarch64-none/lib/python3.11/urllib/request.py", line 634, in http_response
+    response = self.parent.error(
+               ^^^^^^^^^^^^^^^^^^
+  File "/Users/griffin/.local/share/uv/python/cpython-3.11-macos-aarch64-none/lib/python3.11/urllib/request.py", line 563, in error
+    return self._call_chain(*args)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/griffin/.local/share/uv/python/cpython-3.11-macos-aarch64-none/lib/python3.11/urllib/request.py", line 496, in _call_chain
+    result = func(*args)
+             ^^^^^^^^^^^
+  File "/Users/griffin/.local/share/uv/python/cpython-3.11-macos-aarch64-none/lib/python3.11/urllib/request.py", line 643, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 503: Service Unavailable
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/Users/griffin/.worktrees/loopgrpo/64gb-runner/loopgrpo/sweep.py", line 275, in <module>
+    main()
+  File "/Users/griffin/.worktrees/loopgrpo/64gb-runner/loopgrpo/sweep.py", line 271, in main
+    args.fn(args)
+  File "/Users/griffin/.worktrees/loopgrpo/64gb-runner/loopgrpo/sweep.py", line 142, in run
+    s = client.sample(text, temperature=0.0 if k == GREEDY else cfg["temperature"],
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/griffin/.worktrees/loopgrpo/64gb-runner/loopgrpo/clients/llamacpp.py", line 147, in sample
+    out = self._call("/completion", {
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/griffin/.worktrees/loopgrpo/64gb-runner/loopgrpo/clients/llamacpp.py", line 56, in _call
+    raise ServerError(f"{path}: http {e.code}: {detail}") from e
+loopgrpo.clients.llamacpp.ServerError: /completion: http 503: {"error":{"code":503,"message":"server is shutting down","type":"unavailable_error"}}
