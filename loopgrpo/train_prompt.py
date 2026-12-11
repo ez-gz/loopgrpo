@@ -76,6 +76,8 @@ def train(args) -> None:
     switched = expert_lora.install(model)
     print(f"expert LoRA on the activation path: {switched} modules", flush=True)
     model.train()
+    if g.get("gradient_checkpointing"):  # the prompt's activations, recomputed: prompt_step.backward
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
 
     train_recs = T.build_records(cfg["train"]["tasks"], cfg["train"]["seed_base"], cfg["seed"])
     rows = T.to_rows(train_recs, tok, tk)
@@ -146,9 +148,8 @@ def train(args) -> None:
                 weights = torch.ones(1, device=device)
             ids, mask = S.pad(completions, tok.pad_token_id, device)
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=half):
-                lp = S.logps(model, prompt, ids, g["temperature"])
-            loss = S.loss(lp, mask, weights, per_step)
-            loss.backward()
+                loss = S.backward(model, prompt, ids, lambda lp, mask=mask, weights=weights:
+                                  S.loss(lp, mask, weights, per_step), g["temperature"])
             used += 1
             if args.objective == "supervised":
                 history.append({"no_signal": 0.0, "loss": float(loss) * per_step})

@@ -16,6 +16,9 @@ model:
   # expert_cache_gib buys speed with memory. Expert LoRA needs dense.
   experts: dense
   expert_cache_gib: 0 # packed only: unpacked experts kept on the device
+  # eager: the library's attention. flex: the fused kernel (loopgrpo/flex_attn.py,
+  # results/flex_attn.md), on CUDA only.
+  attention: eager
 chat_template_kwargs:
   reasoning_effort: none
   enable_thinking: false

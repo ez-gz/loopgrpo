@@ -16,6 +16,9 @@ The same step serves both arms of the plan:
 Functions here take tensors and return tensors; the loop that calls them is
 loopgrpo/train_prompt.py.
 """
+import contextlib
+import copy
+
 import torch
 
 
@@ -91,6 +94,122 @@ def logps(model, prompt_ids: torch.Tensor, completion_ids: torch.Tensor,
         logits = first
     lp = torch.log_softmax(logits.float() / temperature, -1)
     return lp.gather(-1, completion_ids.unsqueeze(-1)).squeeze(-1)
+
+
+def backward(model, prompt_ids: torch.Tensor, completion_ids: torch.Tensor, loss_of,
+             temperature: float = 1.0) -> torch.Tensor:
+    """`loss_of(logps(...)).backward()`, with the prompt under gradient checkpointing.
+
+    Without it the prompt's activations stay alive until the backward pass: 23 GiB
+    for a 900-token prompt at 1 pass, out of memory at 3 (results/step3.md). The
+    library cannot checkpoint a layer that writes the cache (the backward replay
+    would write it twice), so the backward is split where the prompt and the
+    completions meet, the cache:
+
+    1. The prompt, checkpointed, into a cache the layers may keep.
+    2. That cache's tensors and the prompt's last logits, detached into leaves.
+       The completions run against them without checkpointing (a few tokens a
+       row) and their loss goes backward: the completions' share of the
+       gradient, and the gradient at every leaf.
+    3. The cache put back as it stood when the first layer ran (the model adds a
+       copy of the loop layers' slots per extra pass before that), so that each
+       layer's replay reads what it read the first time, and the leaves'
+       gradients sent back through the prompt.
+
+    The chain rule through the cache makes this the same gradient as `logps`
+    followed by `.backward()`. Returns the loss, detached. Models without
+    checkpointing turned on get the same gradient and no memory saving."""
+    from transformers import DynamicCache
+    from transformers.modeling_layers import GradientCheckpointingLayer
+
+    layers = [m for m in model.modules() if isinstance(m, GradientCheckpointingLayer)]
+    config = model.config.get_text_config()
+    cache, start = DynamicCache(config=config), []
+
+    def snapshot(module, args, kwargs):  # a hook runs outside the checkpoint: not on replay
+        if not start and kwargs.get("cache") is cache:
+            start.append(copy.deepcopy(cache))
+
+    hooks = [m.register_forward_pre_hook(snapshot, with_kwargs=True) for m in layers]
+    try:
+        with _set(layers, _can_checkpoint_with_cache=True):
+            pre = model(input_ids=prompt_ids, cache=cache, use_cache=True, logits_to_keep=1)
+    finally:
+        for h in hooks:
+            h.remove()
+    leaves = _Leaves()
+    first = leaves(pre.logits[:, -1:])
+    shared = leaves.copy_cache(cache)
+    n = completion_ids.shape[0]
+    _fork(shared, n, prompt_ids.device)
+    logits = first.expand(n, -1, -1)
+    if completion_ids.shape[1] > 1:
+        with _set(layers, gradient_checkpointing=False):
+            rest = model(input_ids=completion_ids[:, :-1], cache=shared, use_cache=True).logits
+        logits = torch.cat([logits, rest], 1)
+    lp = torch.log_softmax(logits.float() / temperature, -1)
+    loss = loss_of(lp.gather(-1, completion_ids.unsqueeze(-1)).squeeze(-1))
+    loss.backward()
+    cache.__dict__.clear()
+    cache.__dict__.update(start[0].__dict__)
+    leaves.send_back()
+    return loss.detach()
+
+
+class _Leaves:
+    """Graph tensors swapped for detached leaves, and their gradients sent back."""
+
+    def __init__(self):
+        self.pairs = []
+
+    def __call__(self, t):
+        if not (isinstance(t, torch.Tensor) and t.requires_grad):
+            return t
+        leaf = t.detach().requires_grad_()
+        self.pairs.append((t, leaf))
+        return leaf
+
+    def _swap(self, v):
+        if isinstance(v, (list, tuple)):
+            return type(v)(self._swap(x) for x in v)
+        if isinstance(v, dict):
+            return {k: self._swap(x) for k, x in v.items()}
+        return self(v)
+
+    def copy_cache(self, cache):
+        """A shallow copy of `cache` whose layers hold leaves in place of its tensors."""
+        out = copy.copy(cache)
+        out.layers = []
+        for layer in cache.layers:
+            c = copy.copy(layer)
+            for k, v in vars(layer).items():
+                setattr(c, k, self._swap(v))
+            out.layers.append(c)
+        return out
+
+    def send_back(self):
+        sent = [(t, leaf.grad) for t, leaf in self.pairs if leaf.grad is not None]
+        if sent:
+            torch.autograd.backward([t for t, _ in sent], [g for _, g in sent])
+
+
+@contextlib.contextmanager
+def _set(modules, **attrs):
+    """Instance attributes set on every module for the block, then put back."""
+    missing = object()
+    old = [{k: m.__dict__.get(k, missing) for k in attrs} for m in modules]
+    for m in modules:
+        for k, v in attrs.items():
+            setattr(m, k, v)
+    try:
+        yield
+    finally:
+        for m, saved in zip(modules, old, strict=True):
+            for k, v in saved.items():
+                if v is missing:
+                    delattr(m, k)
+                else:
+                    setattr(m, k, v)
 
 
 def advantages(rewards: torch.Tensor) -> torch.Tensor:

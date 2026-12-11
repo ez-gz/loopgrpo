@@ -15,9 +15,12 @@ GROUP, PROMPTS, MICRO, PROMPT_LEN = 4, 2, 2, 30
 COLD = 1e-4  # a temperature at which sampling is argmax, even between this model's near-ties
 
 
-def looped(passes: int):
+def looped(passes: int, **overrides):
     torch.manual_seed(0)
-    model = transformers.Inkling2LoopForCausalLM(config())
+    c = config()
+    for k, v in overrides.items():
+        setattr(c, k, v)
+    model = transformers.Inkling2LoopForCausalLM(c)
     model.set_experts_implementation("grouped_mm")
     model.config.loop_num_passes = passes
     return model
@@ -101,6 +104,43 @@ def test_the_step_gives_the_gradient_of_a_trl_training_step(passes, tmp_path):
                 "advantages": adv[i:i + MICRO], "num_items_in_batch": n_tokens}, n_tokens)
     want = grads(model)
     same(step_grads(model, prompts, completions, rewards), want)
+
+
+@pytest.mark.parametrize("passes", [1, 3, 5])
+@pytest.mark.parametrize("window", [None, 8])
+def test_checkpointed_backward_gives_the_gradient_of_logps(passes, window):
+    """`backward` checkpoints the prompt and splits the backward at the cache. Window 8:
+    the prompt overruns the sliding window, so the cache keeps only the prompt's tail."""
+    def build():
+        model = peft.get_peft_model(looped(passes, **({"sliding_window_size": window} if window else {})),
+                                    peft.LoraConfig(**LORA))
+        expert_lora.install(model)
+        g = wake(model)
+        return model.train(), g
+
+    model, g = build()
+    prompts, completions, rewards = batch(g)
+    want = step_grads(model, prompts, completions, rewards)
+    if window:
+        with torch.no_grad():
+            kept = [layer.keys.shape[-2] for layer in model(input_ids=prompts[0], use_cache=True).cache.layers
+                    if getattr(layer, "keys", None) is not None]
+        assert min(kept) < window < PROMPT_LEN  # sliding layers keep the last window - 1
+
+    model, _ = build()
+    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    calls = []
+    for m in model.modules():
+        if getattr(m, "gradient_checkpointing", False):
+            f = m._gradient_checkpointing_func
+            m._gradient_checkpointing_func = lambda *a, _f=f, **k: calls.append(1) or _f(*a, **k)
+    model.zero_grad()
+    for prompt, comp, reward in zip(prompts, completions, rewards, strict=True):
+        ids, mask = S.pad(comp, 0, "cpu")
+        adv = S.advantages(reward)
+        S.backward(model, prompt, ids, lambda lp, mask=mask, adv=adv: S.loss(lp, mask, adv, PROMPTS))
+    assert calls  # the prompt did run checkpointed
+    same(grads(model), want)
 
 
 @pytest.mark.parametrize("passes", [1, 3])
