@@ -1,0 +1,3 @@
+contrast,objective,n,value,lo,hi,resamples_used
+H1 gain at 3,sup,600,0.0817,0.0533,0.11,1.0
+gain sup3@3,sup,600,0.0817,0.055,0.11,1.0

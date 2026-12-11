@@ -1,0 +1,9 @@
+arm,run,rung,drawn,kept
+sup3,w2_s5_sup_p3/eval,recheck_v2:noref@d0.5,65,65
+sup3,w2_s5_sup_p3/eval,recheck_v2:noref@d0.75,60,60
+sup3,w2_s5_sup_p3/eval,recheck_v2:noref@d1,56,56
+sup3,w2_s5_sup_p3/eval,recheck_v2:noref@d2,52,52
+sup3,w2_s5_sup_p3/eval,recheck_v2:noref@d3,60,60
+sup3,w2_s5_sup_p3/eval,recheck_v2:ref@d0.5,60,60
+sup3,w2_s5_sup_p3/eval,recheck_v2:ref@d0.75,69,69
+sup3,w2_s5_sup_p3/eval,recheck_v2:ref@d1,58,58
