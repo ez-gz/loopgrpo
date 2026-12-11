@@ -67,8 +67,8 @@ SOURCE = runcard.stamp() if LOCAL else runcard.source()
 
 image = (
     modal.Image.debian_slim(python_version="3.11")
-    .apt_install("git", "unzip")  # for scripts/unpack_bench.sh
-    .uv_sync(str(REPO), groups=["train"])  # uv.lock, frozen: the versions Phase 2 ran on
+    .apt_install("git", "unzip", "gcc")  # unpack_bench.sh; gcc: Triton builds its launcher (torch.compile)
+    .uv_sync(str(REPO), groups=["train", "dev"])  # uv.lock, frozen; dev: pytest for GPU-only tests
     .add_local_dir(str(REPO), "/repo", copy=True,
                    ignore=cloud.image_ignore(REPO) if LOCAL else [])
     # the sealed banks are unpacked inside the image, as scripts/setup.sh does locally
