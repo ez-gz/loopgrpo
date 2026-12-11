@@ -1,0 +1,5 @@
+p1: 6/6 items, 54 new samples, 18s
+p6: 6/6 items, 54 new samples, 63s
+96 samples -> runs/depth_map_smoke/Q8_0/results/sweep_summary.csv (18 cells)
+12 item rows -> runs/depth_map_smoke/Q8_0/results/items.csv
+done: runs/depth_map_smoke/Q8_0/results/sweep_summary.csv
