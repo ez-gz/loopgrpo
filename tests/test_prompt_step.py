@@ -157,7 +157,7 @@ def test_checkpointed_backward_frees_each_replay():
 
     def live_mib():
         storages = {o.untyped_storage().data_ptr(): o.untyped_storage().nbytes() for o in gc.get_objects()
-                    if isinstance(o, torch.Tensor) and id(o) not in kept and o.device.type == "cpu"}
+                    if type(o) is torch.Tensor and id(o) not in kept and o.device.type == "cpu"}  # not compile's fakes
         return sum(storages.values()) / 2**20
 
     replays, layers = [], [m for m in model.modules() if getattr(m, "gradient_checkpointing", False)]
