@@ -64,7 +64,7 @@ run po_ckpt_recheck_p3_flex train_prompt configs/step3_recheck.yaml "${FLEX[@]}"
 run po_ckpt_mix_p3_flex train_prompt configs/phase4_draft.yaml "${FLEX[@]}"
 
 if [ "$CHECK" = 1 ]; then exit 0; fi
-python - "$OUT" <<'EOF'
+python - "$OUT" $ROWS <<'EOF'
 import csv, json, re, sys
 from pathlib import Path
 out = Path(sys.argv[1])
@@ -96,5 +96,7 @@ with (out / "step3.csv").open("w", newline="") as f:
     w.writeheader()
     w.writerows({c: r.get(c) for c in cols} for r in rows)
 print((out / "step3.csv").read_text())
-sys.exit(1 if any(r["exit"] != "0" for r in rows) else 0)
+# the CSV keeps every row on the volume; the exit code judges the rows this run named (all, if none)
+ran = set(sys.argv[2:]) or {r["run"] for r in rows}
+sys.exit(1 if any(r["exit"] != "0" for r in rows if r["run"] in ran) else 0)
 EOF
