@@ -114,7 +114,12 @@ def backward(model, prompt_ids: torch.Tensor, completion_ids: torch.Tensor, loss
     3. The cache put back as it stood when the first layer ran (the model adds a
        copy of the loop layers' slots per extra pass before that), so that each
        layer's replay reads what it read the first time, and the leaves'
-       gradients sent back through the prompt.
+       gradients sent back through the prompt. Each layer call reads only its
+       own slot, so the cache is put back again after every replay: what a
+       replay writes there (keys, values, convolution states) is built from
+       that layer's recomputed activations and would hold them all to the end
+       of the backward pass, about 0.55 GiB a layer call for a 776-token prompt
+       on the GPU (scripts/step3_memory.py).
 
     The chain rule through the cache makes this the same gradient as `logps`
     followed by `.backward()`. Returns the loss, detached. Models without
@@ -124,15 +129,33 @@ def backward(model, prompt_ids: torch.Tensor, completion_ids: torch.Tensor, loss
 
     layers = [m for m in model.modules() if isinstance(m, GradientCheckpointingLayer)]
     config = model.config.get_text_config()
-    cache, start = DynamicCache(config=config), []
+    cache, start, replaying = DynamicCache(config=config), [], []
 
     def snapshot(module, args, kwargs):  # a hook runs outside the checkpoint: not on replay
         if not start and kwargs.get("cache") is cache:
             start.append(copy.deepcopy(cache))
 
+    def put_back():
+        cache.__dict__.clear()
+        cache.__dict__.update(copy.deepcopy(start[0]).__dict__)
+
+    checkpoint = getattr(layers[0], "_gradient_checkpointing_func", None) if layers else None
+
+    def checkpoint_and_put_back(fn, *args):
+        def run(*a):
+            try:
+                return fn(*a)
+            finally:
+                if replaying:
+                    put_back()
+        return checkpoint(run, *args)
+
+    attrs = {"_can_checkpoint_with_cache": True}
+    if checkpoint is not None:
+        attrs["_gradient_checkpointing_func"] = checkpoint_and_put_back
     hooks = [m.register_forward_pre_hook(snapshot, with_kwargs=True) for m in layers]
     try:
-        with _set(layers, _can_checkpoint_with_cache=True):
+        with _set(layers, **attrs):
             pre = model(input_ids=prompt_ids, cache=cache, use_cache=True, logits_to_keep=1)
     finally:
         for h in hooks:
@@ -150,8 +173,9 @@ def backward(model, prompt_ids: torch.Tensor, completion_ids: torch.Tensor, loss
     lp = torch.log_softmax(logits.float() / temperature, -1)
     loss = loss_of(lp.gather(-1, completion_ids.unsqueeze(-1)).squeeze(-1))
     loss.backward()
-    cache.__dict__.clear()
-    cache.__dict__.update(start[0].__dict__)
+    if start:
+        put_back()
+    replaying.append(True)
     leaves.send_back()
     return loss.detach()
 

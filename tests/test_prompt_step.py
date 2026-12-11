@@ -143,6 +143,36 @@ def test_checkpointed_backward_gives_the_gradient_of_logps(passes, window):
     same(grads(model), want)
 
 
+def test_checkpointed_backward_frees_each_replay():
+    """The backward's replays write the cache; kept, those writes held every
+    layer's recomputed activations to the end (+0.55 GiB a layer call on the
+    GPU, +200 MiB over 48 here). Live tensor bytes must stay flat instead."""
+    import gc
+
+    model = peft.get_peft_model(looped(3), peft.LoraConfig(**LORA))
+    expert_lora.install(model)
+    g = wake(model)
+    model.train().gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    kept = {id(t) for t in [*model.parameters(), *model.buffers()]}
+
+    def live_mib():
+        storages = {o.untyped_storage().data_ptr(): o.untyped_storage().nbytes() for o in gc.get_objects()
+                    if isinstance(o, torch.Tensor) and id(o) not in kept and o.device.type == "cpu"}
+        return sum(storages.values()) / 2**20
+
+    replays, layers = [], [m for m in model.modules() if getattr(m, "gradient_checkpointing", False)]
+    for layer in layers:  # a submodule's hook fires again when the checkpoint replays its layer
+        next(iter(layer.children())).register_forward_pre_hook(
+            lambda m, a: replays.append(live_mib()) if len(forwards) == 2 else None)
+    forwards = []  # the prompt's, then the completions': after that, only the backward's replays
+    model.register_forward_hook(lambda *a: forwards.append(1))
+    prompt = torch.randint(2, 200, (1, 256), generator=g)
+    ids = torch.randint(2, 200, (GROUP, 8), generator=g)
+    S.backward(model, prompt, ids, lambda lp: S.loss(lp, torch.ones(ids.shape), torch.linspace(-1, 1, GROUP), 1))
+    assert len(replays) == 6 + 3 * 12 + 6  # layers 6-17 loop: every layer call is replayed
+    assert max(replays) - replays[0] < 16
+
+
 @pytest.mark.parametrize("passes", [1, 3])
 def test_log_probs_are_those_of_the_whole_sequence(passes):
     model = peft.get_peft_model(looped(passes), peft.LoraConfig(**LORA))
