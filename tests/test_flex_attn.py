@@ -112,6 +112,21 @@ def test_short_query_blocks_take_the_eager_path(monkeypatch):
     assert not called
 
 
+@pytest.mark.parametrize("min_q", [1, 2])
+def test_cached_greedy_decode_matches_eager(min_q, monkeypatch):
+    """The prompt through the kernel, then one token at a time against the cache, as the
+    trainers and evals decode. min_q 2: the one-token steps take the eager path over a RelTable."""
+    monkeypatch.setattr(flex_attn, "MIN_FLEX_Q", min_q)
+    eager, flex = pair(3)
+    ids, mask = inputs()
+    kw = {"attention_mask": mask, "max_new_tokens": 8, "do_sample": False, "pad_token_id": 0,
+          "output_scores": True, "return_dict_in_generate": True}
+    with torch.no_grad():
+        a, b = eager.generate(ids, **kw), flex.generate(ids, **kw)
+    assert torch.equal(b.sequences, a.sequences)
+    torch.testing.assert_close(torch.stack(b.scores), torch.stack(a.scores), rtol=1e-5, atol=1e-5)
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="FlexAttention has no CPU backward")
 @pytest.mark.parametrize("passes", [1, 3])
 def test_gradients_match_eager_on_gpu(passes):
