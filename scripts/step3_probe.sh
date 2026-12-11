@@ -6,9 +6,14 @@
 #   po_recheck_p{1,3,5}  the prompt-once trainer (train_prompt) on recheck only
 #   po_mix_p3         the prompt-once trainer on the full Phase 3 mix (long prompts), against
 #                     the 165 s a step train_grpo took there (results/phase3.md)
+#   *_flex            the same with model.attention=flex (results/flex_attn.md); trl_mix_p3_flex
+#                     is Phase 3's own probe, and _pg2 tries the 2 prompts a generation that ran
+#                     out of memory on eager
+# `step3_probe.sh a b` runs only rows a and b; step3.csv covers every row on the volume.
 # Runs on Modal: scripts/modal_app.py::run scripts/step3_probe.sh. A row that fails (out of
 # memory, say) is recorded and the rest still run. Output: runs/step3/ (step3.csv, logs).
 set -uo pipefail
+ROWS="$*"
 cd "$(dirname "$0")/.."
 OUT=runs/step3
 mkdir -p "$OUT/logs"
@@ -16,6 +21,7 @@ COMMON=(--max-steps 2 --heldout-limit 2 --no-track)
 
 run() { # run <name> <module> <config> [args...]
   local name="$1" module="$2" config="$3"; shift 3
+  if [ -n "$ROWS" ] && [[ " $ROWS " != *" $name "* ]]; then return; fi
   echo "== $name" >&2
   python -m "loopgrpo.$module" --config "$config" "${COMMON[@]}" --name "$name" \
     --out "$OUT/$name" "$@" > "$OUT/logs/$name.log" 2>&1
@@ -29,6 +35,12 @@ for p in 1 3 5; do
   run "po_recheck_p$p" train_prompt configs/step3_recheck.yaml --set "model.passes=$p"
 done
 run po_mix_p3 train_prompt configs/phase4_draft.yaml
+FLEX=(--set model.attention=flex)
+run trl_mix_p3_flex train_grpo configs/phase4_draft.yaml "${FLEX[@]}"
+run trl_mix_p3_flex_pg2 train_grpo configs/phase4_draft.yaml "${FLEX[@]}" \
+  --set grpo.prompts_per_generation=2
+run po_mix_p3_flex train_prompt configs/phase4_draft.yaml "${FLEX[@]}"
+run po_recheck_p3_flex train_prompt configs/step3_recheck.yaml "${FLEX[@]}"
 
 python - "$OUT" <<'EOF'
 import csv, json, re, sys
