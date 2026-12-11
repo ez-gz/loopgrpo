@@ -136,8 +136,10 @@ def training(runs: Path, arms: dict[str, list[str]]) -> list[dict]:
     out = []
     for arm, dirs in arms.items():
         for d in dirs:
-            f = runs / d / "summary.json"
-            if not f.exists():
+            # an eval directory sits inside its training run: runs/NAME/eval
+            f = next((g for g in (runs / d / "summary.json", runs / d / ".." / "summary.json")
+                      if g.exists()), None)
+            if f is None:
                 continue
             s = json.loads(f.read_text())
             drawn, kept = s.get("drawn_by_rung", {}), s.get("kept_by_rung", {})
