@@ -24,6 +24,7 @@ run has started means saying so, with the reason, in that step's gate report.
 | Eval items | 200 a rung, `heldout.seed_base: 110000`, any item that is also a training item dropped | about ±7 points on one rung, ±4 on the 600-item pool |
 | Base model | evaluated once on the eval items, shared by every contrast | |
 | Run card | git SHA, model revision, passes, seed, full config, for every run | spec |
+| Configs | `configs/week2.yaml` (every arm), `configs/week2_eval.yaml` (the eval set); rungs provisional until the depth map | dry-run and tiny-model smoke, RL and supervised |
 
 ## Rungs, by rule
 
@@ -87,6 +88,8 @@ The costs come from `results/step3.md`'s step times:
 - Supervised steps cost backward passes only.
 - Each eval at 1, 3 and 5 passes is ~24 min for 800 items.
 - Each job adds ~5 min of loading.
+- Week-2 prompts average 832 tokens against step 3's 773; 14-line sheets are the longest at 948.
+  So step 3's times carry over to within ~10%.
 
 Week 2 totals $44–81. About $9 of review 2's $120 envelope is spent (steps 1 and 3, plus the eval
 speed check). Each step needs Griffin's go before it starts, and each ends with a gate report in
