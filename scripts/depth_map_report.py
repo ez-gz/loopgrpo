@@ -8,14 +8,53 @@ Reads sweep_summary.csv and items.csv (loopgrpo.sweep summarize) and prints:
 2. chain against always giving its most common answer: the bank enters
    training only if greedy beats that by 15 points at some step count;
 3. noref sheets by where the fault sits, counted back from the last line:
-   whether loops buy finding the line or redoing it.
+   whether loops buy finding the line or redoing it;
+4. the rungs, primary pool and draw cap of docs/contract_week2.md, by its rules.
 """
 import csv
+import math
 import sys
 from collections import defaultdict
 from pathlib import Path
 
 CHAIN_MARGIN = 0.15
+SHEETS = ("recheck_v2_noref", "recheck_v2_ref")
+MIXED_FLOOR = 0.2   # a sheet rung trains if some pass count gives signal on a fifth of its items
+PRIMARY_RUNGS = 3   # the primary pool: 3 rungs of 200 items
+PER_STEP, MAX_DRAWS = 8, 32
+
+
+def contract_picks(summary: list[dict], lines: dict[tuple[str, str], int]) -> dict:
+    """docs/contract_week2.md's rules, applied to the depth map's cells.
+
+    `lines` maps (entry, rung) to sheet lines. Training stream: sheet rungs of 4+
+    lines whose mixed-group rate reaches MIXED_FLOOR at some pass count, plus the
+    chain step counts whose greedy beats the most common answer by CHAIN_MARGIN at
+    some pass count. Primary pool: the PRIMARY_RUNGS training sheets of 6+ lines
+    with the largest greedy gain from 1 to 3 passes, fewer lines first on ties.
+    Draw cap: enough draws for PER_STEP mixed prompts at the stream's 1-pass mixed
+    rate, in whole steps of PER_STEP, at most MAX_DRAWS.
+    """
+    cell = {(r["entry"], r["rung"], int(r["passes"])): r for r in summary if r["rung"] != "ALL"}
+    rungs = list(dict.fromkeys((e, k) for e, k, _ in cell))
+
+    def best(e: str, k: str, f) -> float:
+        return max(f(r) for (e2, k2, _), r in cell.items() if (e2, k2) == (e, k))
+
+    train = [(e, k) for e, k in rungs if e in SHEETS and lines[(e, k)] >= 4
+             and best(e, k, lambda r: float(r["reward_mixed"])) >= MIXED_FLOOR]
+    chain = [(e, k) for e, k in rungs if e == "chain" and best(
+        e, k, lambda r: float(r["greedy_accuracy"]) - float(r["majority_rate"])) >= CHAIN_MARGIN]
+
+    def gain(e: str, k: str) -> float:
+        return float(cell[(e, k, 3)]["greedy_accuracy"]) - float(cell[(e, k, 1)]["greedy_accuracy"])
+
+    primary = sorted((ek for ek in train if lines[ek] >= 6), key=lambda ek: (-gain(*ek), lines[ek]))
+    stream = train + chain
+    m1 = sum(float(cell[(e, k, 1)]["reward_mixed"]) for e, k in stream) / len(stream) if stream else 0.0
+    draws = MAX_DRAWS if m1 <= 0 else min(MAX_DRAWS, PER_STEP * math.ceil(1 / m1))
+    return {"train": train, "chain": chain, "primary": primary[:PRIMARY_RUNGS],
+            "gain": {ek: gain(*ek) for ek in primary}, "m1": m1, "max_draws": draws}
 
 
 def pct(x: float | None) -> str:
@@ -79,6 +118,20 @@ def main(d: Path) -> None:
         print("### noref by where the fault sits: accuracy %, greedy then 8 samples\n")
         print(table(["sheet", "fault", "items"] + [f"g p{p}" for p in passes] + [f"s p{p}" for p in passes],
                     rows) + "\n")
+
+    lines = {(r["entry"], r["rung"]): int(r["n_lines"]) for r in items if r["n_lines"]}
+    picks = contract_picks(summary, lines)
+
+    def name(ek: tuple[str, str]) -> str:
+        return f"{ek[0].removeprefix('recheck_v2_')} {lines.get(ek, ek[1])}"
+
+    stream = ", ".join(name(ek) for ek in picks["train"] + picks["chain"]) or "none"
+    primary = ", ".join(f"{name(ek)} (+{100 * picks['gain'][ek]:.0f})" for ek in picks["primary"])
+    print("### The week-2 contract's picks (docs/contract_week2.md)\n")
+    print(f"- training stream: {stream}")
+    print(f"- primary pool: {primary} (greedy gain from 1 to 3 passes, points)")
+    print(f"- 1-pass mixed rate over the stream {pct(picks['m1'])}%, "
+          f"so `max_draws_per_step: {picks['max_draws']}`\n")
 
 
 if __name__ == "__main__":
