@@ -1,0 +1,3 @@
+server for p6 exited:
+footprint ~34 GiB on a 64 GiB host; needs 73% of RAM available, 68% is
+refusing: the footprint plus 20% headroom does not fit in available memory. Use a larger host or a smaller LOOPGRPO_CTX.
