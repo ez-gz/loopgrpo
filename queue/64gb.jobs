@@ -112,3 +112,12 @@ phase6a_b_roll_p5|CONFIG=configs/phase6a_cuts_b.yaml STAGES=rollouts PASSES=5 EX
 phase6a_b_read_p1|CONFIG=configs/phase6a_cuts_b.yaml STAGES=readers PASSES=1 scripts/phase6a.sh 6a_b
 phase6a_b_read_p3|CONFIG=configs/phase6a_cuts_b.yaml STAGES=readers PASSES=3 scripts/phase6a.sh 6a_b
 phase6a_b_read_p5|CONFIG=configs/phase6a_cuts_b.yaml STAGES=readers PASSES=5 scripts/phase6a.sh 6a_b
+# The depth map (configs/depth_map.yaml): the base model, one greedy answer and 8 samples an item,
+# on sheets by fault position and on the chain bank at 1 to 8 steps. First a smoke run: 2 items an
+# entry at 1 and 6 passes (6 has never been served here; chain has never been through llama.cpp).
+depth_map_smoke|LIMIT=2 PASSES="1 6" scripts/run_sweep.sh configs/depth_map.yaml depth_map_smoke
+# Then the map, 1,800 items a pass count, the trained pass counts first. About 30 hours in all.
+# Each job rewrites results/depth_map/sweep_summary.csv and items.csv over every pass count done.
+depth_map_p135|PASSES="1 3 5" scripts/run_sweep.sh configs/depth_map.yaml depth_map
+depth_map_p24|PASSES="2 4" scripts/run_sweep.sh configs/depth_map.yaml depth_map
+depth_map_p6|PASSES="6" scripts/run_sweep.sh configs/depth_map.yaml depth_map

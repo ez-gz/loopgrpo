@@ -108,3 +108,60 @@ def test_gate_report_picks_rungs_with_signal_at_every_pass(tmp_path):
     rows[0]["within_tolerance"] = "False"
     _write(tmp_path / "fidelity.csv", rows)
     assert not phase1_report.build(tmp_path)[2]
+
+
+class _FakeServer:
+    """Greedy answers are right; of the samples, sample 0 is right and the rest say 0."""
+
+    def __init__(self, records):
+        self.gold = {r["item"]["problem"]: r["item"]["answer"] for r in records}
+        self.calls = []
+
+    def apply_template(self, msgs):
+        return json.dumps(msgs)
+
+    def sample(self, text, *, temperature, max_tokens, seed):
+        gold = next(g for p, g in self.gold.items() if json.dumps(p)[1:-1] in text)
+        self.calls.append(temperature)
+        right = temperature == 0 or len(self.calls) % 3 == 2
+        return _sample(f" {gold}" if right else " 0")
+
+
+def _sample(answer):
+    from loopgrpo.clients.llamacpp import Sample
+    return Sample(answer_text=answer, text=answer, thought=False, closed=True, finish="eos",
+                  n_tokens=3, prompt_n=40, cache_n=0, prompt_ms=10.0, predicted_ms=10.0)
+
+
+def test_sweep_keeps_the_greedy_answer_apart_and_says_where_the_fault_is(tmp_path, monkeypatch):
+    cfg = {"seed_base": 50_000, "samples_per_item": 2, "greedy": True, "temperature": 1.0,
+           "max_tokens": 8, "banks": [
+               {"name": "noref", "bank": "recheck_v2", "n_items": 4, "group_by": ["rung", "difficulty"],
+                "knobs": {"plan": {"recheck_v2:noref": [[0.5, 4, 4]]}}},
+               {"name": "chain", "bank": "chain", "n_items": 4, "group_by": ["rung"],
+                "knobs": {"n_per_h": 4, "rungs": [["h2", [2]]]}}]}
+    (tmp_path / "cfg.yaml").write_text(yaml.safe_dump(cfg))
+    records = [r for e in cfg["banks"] for r in sweep.select_items(e, cfg["seed_base"])]
+    fake = _FakeServer(records)
+    monkeypatch.setattr(sweep, "LlamaCpp", lambda *a, **k: fake)
+    monkeypatch.setattr(sweep, "preflight", lambda *a, **k: {})
+    run = ["run", "--config", str(tmp_path / "cfg.yaml"), "--server", "x", "--passes", "3",
+           "--out", str(tmp_path / "run")]
+    sweep.main(run)
+    assert fake.calls == [0.0, 1.0, 1.0] * 8  # the greedy answer first, then the samples
+    sweep.main(run)  # resumes: nothing is asked twice
+    assert len(fake.calls) == 24
+    sweep.main(["summarize", "--run", str(tmp_path / "run"), "--out", str(tmp_path / "s.csv"),
+                "--items", str(tmp_path / "items.csv")])
+    cells = {(r["entry"], r["rung"]): r for r in csv.DictReader((tmp_path / "s.csv").open())}
+    noref = cells[("noref", "recheck_v2:noref@d0.5")]
+    assert (noref["n_samples"], noref["accuracy"], noref["greedy_n"], noref["greedy_accuracy"]) == \
+        ("8", "0.5", "4", "1.0")
+    assert 0.25 <= float(cells[("chain", "chain:h2")]["majority_rate"]) <= 1
+    items = list(csv.DictReader((tmp_path / "items.csv").open()))
+    assert len(items) == 8 and {r["greedy_correct"] for r in items} == {"1"}
+    sheets = [r for r in items if r["entry"] == "noref"]
+    assert {r["n_lines"] for r in sheets} == {"4"} and {r["fault_line"] for r in sheets} <= {"3", "4"}
+    assert all(r["n_samples"] == "2" and r["n_correct"] == "1" for r in items)
+    assert all(r["fault_line"] == "" for r in items if r["entry"] == "chain")
+

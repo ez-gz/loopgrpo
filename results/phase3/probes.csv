@@ -1,0 +1,6 @@
+run,passes,micro_batch,git_sha,steps,peak_gpu_gib,weights_finite,expert_lora_modules,groups_with_signal_mean,groups_with_signal_min,max_weight_change
+p3_probe_p1,1,2,7be7ef6,2,75.08,True,24,0.625,0.5,2e-05
+p3_probe_p3_act2,3,2,7be7ef6,2,78.1,True,24,0.75,0.625,2e-05
+p3_probe_p3_mb4act,3,4,cb9889c,2,86.92,True,24,0.5,0.125,2e-05
+p3_probe_p5,5,2,7be7ef6,2,80.04,True,24,0.75,0.625,2e-05
+p3_smoke,3,2,7be7ef6,30,82.04,True,24,0.675,0.125,0.000297

@@ -532,6 +532,10 @@ def train(args) -> None:
         train_dataset=Dataset.from_list(rows),
         peft_config=lora_config(cfg["lora"]),
         callbacks=[Heldout()])
+    # PEFT rebuilds each expert stack on every layer call; see expert_lora.py.
+    from . import expert_lora
+    switched = expert_lora.install(trainer.model)
+    print(f"expert LoRA on the activation path: {switched} modules", flush=True)
     if trainer.model.device.type != cfg["model"]["device"]:
         raise SystemExit(f"model is on {trainer.model.device.type}, config says "
                          f"{cfg['model']['device']}: pass --device")
@@ -548,12 +552,18 @@ def train(args) -> None:
 
     evals = [json.loads(line) for line in evals_path.read_text().splitlines()]
     hist = reward.history
+    # The reward is called once per generation round, several times a step:
+    # `first10` and `last10` are ten of those groups (little more than one step
+    # at 8 prompts a step), the `_steps` fields ten whole steps.
+    ten = 10 * max(1, len(hist) // max(1, trainer.state.global_step))
     summary = {"name": name, "steps": trainer.state.global_step,
                "max_weight_change": change, "weights_finite": finite,
                "no_signal_mean": sum(h["no_signal"] for h in hist) / len(hist),
                "train_reward_first10": sum(h["accuracy"] for h in hist[:10]) / len(hist[:10]),
                "train_reward_last10": sum(h["accuracy"] for h in hist[-10:]) / len(hist[-10:]),
-               "first_batch": reward.first_batch,
+               "train_reward_first10_steps": sum(h["accuracy"] for h in hist[:ten]) / len(hist[:ten]),
+               "train_reward_last10_steps": sum(h["accuracy"] for h in hist[-ten:]) / len(hist[-ten:]),
+               "first_batch": reward.first_batch, "expert_lora_modules": switched,
                "peak_gpu_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2)
                if torch.cuda.is_available() else None,
                "heldout_first": evals[0], "heldout_last": evals[-1]}

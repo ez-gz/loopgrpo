@@ -59,7 +59,8 @@ def test_cost():
 
 def test_job_is_run_offline_and_recorded(tmp_path):
     shape = {"gpu": "RTX-PRO-6000", "cpu": 4, "mem_gib": 64}
-    probe = "import os, sys; sys.exit(0 if os.environ.get('HF_HUB_OFFLINE') == '1' else 3)"
+    probe = ("import os, sys; sys.exit(0 if os.environ.get('HF_HUB_OFFLINE') == '1' "
+             "and os.environ.get('USE_HUB_KERNELS') == 'NO' else 3)")
     ok = cloud.run_job([sys.executable, "-c", probe], cwd=tmp_path, runs_dir=tmp_path / "runs",
                        shape=shape)
     assert ok["exit"] == 0 and ok["cost_usd"] >= 0

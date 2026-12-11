@@ -120,7 +120,7 @@ Each ends with a report in `results/phase6/` and a stop for Griffin's go.
 
 | Step | What | Where | Cost |
 | --- | --- | --- | --- |
-| 6a | Metric harness and baseline: base model, thinking on, 1, 3 and 5 passes, `HARD` items, 8 samples each | 64 GB Mac, llama.cpp | $0 |
+| 6a | Metric harness and baseline: base model, thinking on, 1, 3 and 5 passes, 8 samples each. Changed 2026-12-08, because `HARD` items do not finish thinking: 24 prompts where thinking finishes (48 as run, in two sets), each CoT whole and cut at 25%, 50% and 75% | 64 GB Mac, llama.cpp | $0 |
 | 6b | The MI trainer proven on a 50-step run | Tinker free tier, Inkling 2 Mini, fixed 3 passes | $0, rate-limited |
 | 6c | Degraded models: the Phase 4 adapters with thinking on (the Phase 5 rollouts), and a compression model trained with a length penalty | Tinker free tier for the 3-pass compression model; Phase 5 rollouts and the pod for the rest | $0 on Tinker; pod time needs approval |
 | 6d | MI post-training on the degraded models, against controls | Tinker free tier at 3 passes first; then the pod at 1, 3 and 5 passes | $0 on Tinker; pod time needs approval |
@@ -174,11 +174,20 @@ Recovery = (after − degraded) / (base − degraded), per metric. The paper rep
 
 **Gate 6a** (all must hold):
 
-- [ ] Both control checks behave as stated
+- [ ] Both control checks behave as reworded on 2026-12-08: the shuffled MI
+      estimate is below the real one and not above 0, and half a CoT scores
+      below the whole on the judge's coverage
 - [ ] At least 90% of rollouts parse into a CoT and an integer answer at every
       pass count
 - [ ] Every metric is reported at 1, 3 and 5 passes with its 95% interval
       (question 1)
+
+Gate 6a was reworded with the changed step on 2026-12-08
+(`results/phase6/6a.md`): MI, masked MI and correctness predictability are
+measured on cut CoTs, where answers vary. Result, 2026-12-10
+(`results/phase6/6a_run.md`): the controls and the intervals hold. Parsing holds
+on whole CoTs and is short in one cut condition, the 1-pass model answering
+after a quarter of a CoT (83 to 87%).
 
 **Gate 6b** (all must hold):
 
