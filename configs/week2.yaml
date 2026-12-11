@@ -5,16 +5,15 @@
 #   python -m loopgrpo.train_prompt --config configs/week2.yaml --objective rl \
 #       --set model.passes=3 --set seed=0 --max-steps 60 --name w2_s5_rl_p3
 #
-# PROVISIONAL RUNGS: step 1's 48-item rungs (results/p1_twin.md) stand in until
-# the depth map's picks replace the task list and max_draws_per_step
-# (scripts/depth_map_report.py applies the contract's rules A, B and D).
+# Rungs and max_draws_per_step are the depth map's picks under the contract's
+# rules A, B and D (results/depth_map.md, scripts/depth_map_report.py).
 base: phase4_draft.yaml
 name: week2
 train:
   seed_base: 100000
-  # Rule A: noref and ref sheets of 4+ lines with signal at some depth, one task
-  # a rung so every rung gets the same share. 480 items a rung: the stream must
-  # hold steps x max_draws_per_step (100 x 32 = 3,200) items.
+  # Rule A: noref and ref sheets of 4+ lines with 20% mixed groups at 1, 3 or 5
+  # passes; ref 14 never gets there. One task a rung so every rung gets the same
+  # share. The stream must hold steps x max_draws_per_step (100 x 32 = 3,200).
   # plan entries are [difficulty, sheet lines, items per seed].
   tasks:
     - {name: noref_4, bank: recheck_v2, n_items: 480, group_by: [rung, difficulty],
@@ -25,6 +24,8 @@ train:
        knobs: {plan: {"recheck_v2:noref": [[1, 8, 12]]}}}
     - {name: noref_14, bank: recheck_v2, n_items: 480, group_by: [rung, difficulty],
        knobs: {plan: {"recheck_v2:noref": [[2, 14, 12]]}}}
+    - {name: noref_22, bank: recheck_v2, n_items: 480, group_by: [rung, difficulty],
+       knobs: {plan: {"recheck_v2:noref": [[3, 22, 12]]}}}
     - {name: ref_4, bank: recheck_v2, n_items: 480, group_by: [rung, difficulty],
        knobs: {plan: {"recheck_v2:ref": [[0.5, 4, 12]]}}}
     - {name: ref_6, bank: recheck_v2, n_items: 480, group_by: [rung, difficulty],
@@ -39,7 +40,9 @@ heldout:
 grpo:
   num_generations: 8
   prompts_per_step: 8
-  # Rule D, provisional. Supervised runs ignore it: 8 prompts a step, no filter.
+  # Rule D: the stream's 1-pass mixed rate is 12%, so the cap. The 1-pass arm
+  # keeps ~4 prompts a step; 3 and 5 passes keep 8 from ~25 draws.
+  # Supervised runs ignore it: 8 prompts a step, no filter.
   max_draws_per_step: 32
   prompts_per_generation: 1
   micro_batch: 2

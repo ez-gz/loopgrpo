@@ -3,8 +3,9 @@
 Step 4 of `docs/reviews/2026-12-10-review-2.md`. Written 2026-12-10, before the depth map (step 2)
 landed. Everything below is fixed before any week-2 result exists. The rungs are chosen from the
 depth map by rules written here and applied by code (`contract_picks` in
-`scripts/depth_map_report.py`), not by reading the results. Changing anything here after a week-2
-run has started means saying so, with the reason, in that step's gate report.
+`scripts/depth_map_report.py`), not by reading the results. Three amendments followed the depth
+map, before any week-2 run; they are listed, with reasons, at the end. Changing anything here after
+a week-2 run has started means saying so, with the reason, in that step's gate report.
 
 ## Fixed for every run
 
@@ -24,26 +25,33 @@ run has started means saying so, with the reason, in that step's gate report.
 | Eval items | 200 a rung, `heldout.seed_base: 110000`, any item that is also a training item dropped | about ±7 points on one rung, ±4 on the 600-item pool |
 | Base model | evaluated once on the eval items, shared by every contrast | |
 | Run card | git SHA, model revision, passes, seed, full config, for every run | spec |
-| Configs | `configs/week2.yaml` (every arm), `configs/week2_eval.yaml` (the eval set); rungs provisional until the depth map | dry-run and tiny-model smoke, RL and supervised |
+| Configs | `configs/week2.yaml` (every arm), `configs/week2_eval.yaml` (the eval set), with the depth map's picks | dry-run and tiny-model smoke, RL and supervised |
 
 ## Rungs, by rule
 
 - **A, training stream:** noref and ref sheets of 4 or more lines whose base mixed-group rate (8
-  samples, temperature 1) reaches 20% at some pass count. 3-line sheets never enter: there the
+  samples, temperature 1) reaches 20% at 1, 3 or 5 passes. 3-line sheets never enter: there the
   fault is always the last line.
 - **B, chain:** `chain` enters only if the base greedy beats always giving the most common answer
-  by 15 points at some step count (review 2, step 2). It then brings the step counts that clear
-  that margin, both into the stream and into the eval set.
+  by 15 points at some step count of 2 or more, at 1, 3 or 5 passes (review 2, step 2; amended,
+  see below). It then brings those step counts, both into the stream and into the eval set.
 - **C, primary pool:** the three rung-A sheets of 6 or more lines with the largest base greedy gain
   from 1 to 3 passes, fewer lines first on ties. 600 items. Every primary contrast is pooled over
   them.
 - **D, draw cap:** `max_draws_per_step` is 8 × ⌈1 / m⌉, at most 32, where m is the base 1-pass
   mixed rate averaged over the stream's rungs. It is the same cap for every RL arm.
-- **Eval set:** the primary pool, plus 200 noref sheets of 4 lines (in distribution), plus 200 of `chain` if B holds. 800 or 1,000 items.
+- **Eval set:** the primary pool, plus 200 noref sheets of 4 lines (in distribution), plus 200 of
+  `chain` if B holds.
 
-From step 1's 48-item rungs, C would pick noref 6, noref 8 and ref 6: gains of +44, +35 and +35
-points, with base 6%, 44% and 48% at 1, 3 and 5 passes pooled. **The depth map's picks replace
-these:** _pending; `uv run python scripts/depth_map_report.py results/depth_map` prints them._
+**The depth map's picks** (`results/depth_map.md`):
+
+| Rule | Pick |
+|---|---|
+| A, stream | noref 4, 6, 8, 14, 22 and ref 4, 6, 8 |
+| B, chain | out: no step count of 2 or more clears the margin |
+| C, primary pool | noref 6, 8, 14: base 1→3 gains of +40, +31 and +26; base pooled 3%, 35% and 42% at 1, 3 and 5 passes |
+| D, draw cap | 32: the stream's 1-pass mixed rate is 12% |
+| Eval set | 800 items: noref 4, 6, 8 and 14 |
 
 ## Primary contrasts
 
@@ -78,22 +86,25 @@ The stop rules are review 2's. "Moves" means the 95% interval's lower end is abo
 
 | Step | Arms | Steps | Eval | Stop or decision rule | Cost |
 |---|---|---|---|---|---|
-| 5 | p3: RL and supervised, seed 0 | 60 | base at 1, 3, 5; adapters at 3 | supervised under +8 points on the 600-item pool → the task or adapter is wrong; stop. Supervised moves and RL doesn't → fix the RL signal before step 6 | ~$8 |
-| 6 | p1: RL seeds 0, 1, 2 and supervised seed 0 | 100 | 1, 3, 5 | none. The spread σ is the SD of A^1_1 − B_1 over the three RL seeds | ~$12–18 |
-| 7 | p3 and p5: RL and supervised, seed 0 | 100 | 1, 3, 5 | seeds 1–2 only for contrasts above 2σ; otherwise reported as one seed | ~$24, up to $55 with seeds |
+| 5 | p3: RL and supervised, seed 0 | 60 | base at 1, 3, 5; adapters at 3 | supervised under +8 points on the 600-item pool → the task or adapter is wrong; stop. Supervised moves and RL doesn't → fix the RL signal before step 6 | ~$13 |
+| 6 | p1: RL seeds 0, 1, 2 and supervised seed 0 | 100 | 1, 3, 5 | none. The spread σ is the SD of A^1_1 − B_1 over the three RL seeds | ~$16 |
+| 7 | p3 and p5: RL and supervised, seed 0 | 100 | 1, 3, 5 | seeds 1–2 only for contrasts above 2σ; otherwise reported as one seed | ~$42, up to ~$109 with seeds |
 
-The costs come from `results/step3.md`'s step times:
-- RL: 7, 40 and 58 s a step at 1, 3 and 5 passes. At 1 pass, rule D's extra draws can make it up
-  to ~25 s.
-- Supervised steps cost backward passes only.
+The costs come from `results/step3.md`'s step times and the depth map's mixed rates:
+- **RL draws:** at 3 and 5 passes about 32% of groups are mixed, so a step draws ~25 prompts to keep
+  8. That is ~116 s a step at 3 passes and ~135 s at 5. At 1 pass every step draws the cap of 32
+  and keeps ~4, ~20 s a step.
+- **Supervised** steps cost 8 backward passes: ~7, 14 and 20 s at 1, 3 and 5 passes.
 - Each eval at 1, 3 and 5 passes is ~24 min for 800 items.
 - Each job adds ~5 min of loading.
-- Week-2 prompts average 832 tokens against step 3's 773; 14-line sheets are the longest at 948.
-  So step 3's times carry over to within ~10%.
+- Week-2 prompts average 864 tokens against step 3's 773; 22-line sheets are the longest at
+  1,084. So step 3's times carry over to within ~12%, and step 3's 5-pass mix rows, with longer
+  prompts, fit in memory.
 
-Week 2 totals $44–81. About $9 of review 2's $120 envelope is spent (steps 1 and 3, plus the eval
-speed check). Each step needs Griffin's go before it starts, and each ends with a gate report in
-`results/`.
+Week 2 totals ~$71 without step 7's extra seeds, ~$138 with all of them. $9.30 of review 2's $120
+is spent (steps 1 and 3, plus the eval speed check), so the plan fits unless both step-7 arms
+clear the 2σ rule. Each step needs Griffin's go before it starts, and each ends with a gate report
+in `results/`.
 
 ## Not in week 2
 
@@ -102,4 +113,17 @@ speed check). Each step needs Griffin's go before it starts, and each ends with 
 - The spec's knowledge-bank control. Week 2 trains on recheck only, so H1's control says little.
   It can be added to the eval set for ~$0.35 a model if wanted.
 - Flex attention, and batching the sampling of a step's prompts: the latter is the next speed
-  lever (sampling is ~80% of a step), but nothing here needs it.
+  lever (sampling is ~85% of an RL step at 3 and 5 passes), but nothing here needs it.
+
+## Amendments
+
+Made after the depth map and before any week-2 run (`results/depth_map.md`):
+
+1. **Rule B counts step counts of 2 or more.** Review 2's condition is necessary ("enters only
+   if"); the first draft made it sufficient. Only 1-step chains cleared it, and a 1-step chain
+   has no serial steps and no depth effect (65%, 54% and 65% at 1, 3 and 5 passes). At a 67%
+   1-pass mixed rate, it would have been ~40% of the 1-pass arm's kept prompts.
+2. **Rules A and B read passes 1, 3 and 5 only**, the depths week 2 trains and evaluates at. The
+   depth map's 2-, 4- and 6-pass runs cannot move the picks.
+3. **Costs corrected.** The first draft priced RL steps as if most groups were mixed at 3 and 5
+   passes. They aren't, so RL arms cost about three times as much at those depths.

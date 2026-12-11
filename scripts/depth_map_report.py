@@ -22,28 +22,34 @@ SHEETS = ("recheck_v2_noref", "recheck_v2_ref")
 MIXED_FLOOR = 0.2   # a sheet rung trains if some pass count gives signal on a fifth of its items
 PRIMARY_RUNGS = 3   # the primary pool: 3 rungs of 200 items
 PER_STEP, MAX_DRAWS = 8, 32
+ARM_PASSES = (1, 3, 5)  # the depths week 2 trains and evaluates at
+CHAIN_MIN_STEPS = 2     # one step is not serial
 
 
 def contract_picks(summary: list[dict], lines: dict[tuple[str, str], int]) -> dict:
     """docs/contract_week2.md's rules, applied to the depth map's cells.
 
-    `lines` maps (entry, rung) to sheet lines. Training stream: sheet rungs of 4+
-    lines whose mixed-group rate reaches MIXED_FLOOR at some pass count, plus the
-    chain step counts whose greedy beats the most common answer by CHAIN_MARGIN at
-    some pass count. Primary pool: the PRIMARY_RUNGS training sheets of 6+ lines
+    `lines` maps (entry, rung) to sheet lines. Only ARM_PASSES count. Training
+    stream: sheet rungs of 4+ lines whose mixed-group rate reaches MIXED_FLOOR at
+    some pass count, plus the chain step counts of CHAIN_MIN_STEPS or more whose
+    greedy beats the most common answer by CHAIN_MARGIN at some pass count. Primary pool: the PRIMARY_RUNGS training sheets of 6+ lines
     with the largest greedy gain from 1 to 3 passes, fewer lines first on ties.
     Draw cap: enough draws for PER_STEP mixed prompts at the stream's 1-pass mixed
     rate, in whole steps of PER_STEP, at most MAX_DRAWS.
     """
-    cell = {(r["entry"], r["rung"], int(r["passes"])): r for r in summary if r["rung"] != "ALL"}
+    cell = {(r["entry"], r["rung"], int(r["passes"])): r for r in summary
+            if r["rung"] != "ALL" and int(r["passes"]) in ARM_PASSES}
     rungs = list(dict.fromkeys((e, k) for e, k, _ in cell))
+
+    def steps(k: str) -> int:
+        return int("".join(c for c in k.rsplit(":", 1)[-1] if c.isdigit()))
 
     def best(e: str, k: str, f) -> float:
         return max(f(r) for (e2, k2, _), r in cell.items() if (e2, k2) == (e, k))
 
     train = [(e, k) for e, k in rungs if e in SHEETS and lines[(e, k)] >= 4
              and best(e, k, lambda r: float(r["reward_mixed"])) >= MIXED_FLOOR]
-    chain = [(e, k) for e, k in rungs if e == "chain" and best(
+    chain = [(e, k) for e, k in rungs if e == "chain" and steps(k) >= CHAIN_MIN_STEPS and best(
         e, k, lambda r: float(r["greedy_accuracy"]) - float(r["majority_rate"])) >= CHAIN_MARGIN]
 
     def gain(e: str, k: str) -> float:

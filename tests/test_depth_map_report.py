@@ -51,6 +51,17 @@ CASES = [
       {"rows": cells("chain", "h2", (.5, .7, .7), (.5, .5, .5), majority=.5)},
       {"rows": cells("chain", "h6", (.3, .4, .44), (.5, .5, .5), majority=.3)}],
      [(NOREF, f"{NOREF}@6")], [(NOREF, f"{NOREF}@6")], [("chain", "h2")], 16),
+    ("one chain step is not serial, however far past the margin",
+     [sheet(NOREF, 6, (0, .4, .5), (.5, .5, .5)),
+      {"rows": cells("chain", "chain:h1", (.65, .54, .65), (.67, .56, .57), majority=.17)}],
+     [(NOREF, f"{NOREF}@6")], [(NOREF, f"{NOREF}@6")], [], 16),
+    ("pass counts week 2 does not use never pick a rung",
+     [sheet(NOREF, 6, (0, .4, .5), (.5, .5, .5)),
+      {"rows": sheet(REF, 14, (0, .06, .11), (.03, .03, .16))["rows"]
+       + [{"entry": REF, "rung": f"{REF}@14", "passes": "6", "greedy_accuracy": ".2",
+           "reward_mixed": ".4", "majority_rate": "0"}],
+       "lines": {(REF, f"{REF}@14"): 14}}],
+     [(NOREF, f"{NOREF}@6")], [(NOREF, f"{NOREF}@6")], [], 16),
     ("no stream at all means the cap", [sheet(NOREF, 3, (.2, .6, .6), (.6, .6, .6))], [], [], [], 32),
 ]
 
