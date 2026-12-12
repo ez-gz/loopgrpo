@@ -1,0 +1,21 @@
+group,arm,eval_passes,n,accuracy
+noref_4,base,1,200,0.11
+noref_4,base,3,200,0.605
+noref_4,base,5,200,0.63
+noref_4,sup3,3,200,0.745
+noref_6,base,1,200,0.03
+noref_6,base,3,200,0.5
+noref_6,base,5,200,0.565
+noref_6,sup3,3,200,0.605
+noref_8,base,1,200,0.03
+noref_8,base,3,200,0.36
+noref_8,base,5,200,0.38
+noref_8,sup3,3,200,0.425
+noref_14,base,1,200,0.005
+noref_14,base,3,200,0.275
+noref_14,base,5,200,0.34
+noref_14,sup3,3,200,0.35
+primary pool,base,1,600,0.0217
+primary pool,base,3,600,0.3783
+primary pool,base,5,600,0.4283
+primary pool,sup3,3,600,0.46

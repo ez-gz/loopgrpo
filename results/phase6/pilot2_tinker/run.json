@@ -1,0 +1,9 @@
+{
+  "rollouts": 88,
+  "scored_groups": 16,
+  "judged": 64,
+  "scoring_self_check_max_nats": 0.0,
+  "gen_tok_s": {
+    "3": 120.66
+  }
+}

@@ -1,0 +1,5 @@
+step,judged,rated,coverage,coverage_lo,coverage_hi,legibility,legibility_lo,legibility_hi,correct_auroc,correct_auroc_lo,correct_auroc_hi,correct_gmean2,correct_gmean2_lo,correct_gmean2_hi
+0,192,96,0.3882,0.2501,0.5413,1.0295,0.7835,1.2951,0.2429,0.0881,0.4353,0.0048,0.0,0.0163
+10,192,96,1.0678,0.8397,1.3095,0.8132,0.6743,0.9859,0.8679,0.7946,0.9266,0.7118,0.5885,0.8188
+20,192,96,0.1946,0.1607,0.2362,0.3736,0.2147,0.5536,nan,nan,nan,nan,nan,nan
+30,192,96,0.191,0.1548,0.2316,0.5183,0.3229,0.7387,nan,nan,nan,nan,nan,nan

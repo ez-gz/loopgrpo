@@ -1,0 +1,3 @@
+run,eval_batch_size,items,same_answer_as_the_run,kl_from_base,kl_in_the_run,eval_seconds,peak_gpu_gib
+p3_reload_b4,4,144,144,0.1819903762849814,0.1819903762849814,120,66.5
+p3_reload,8,144,136,0.14647072232128266,0.1819903762849814,111,80.4

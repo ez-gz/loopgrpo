@@ -1,0 +1,7 @@
+model,run,steps,groups,reward,groups_with_signal,first_batch,peak_gpu_gb
+a3,p3_smoke,steps 1-10,80,0.4734,0.8125,eb8c5b9d8484b1dd,82.04
+a3,p3_smoke,steps 11-20,80,0.5203,0.6375,eb8c5b9d8484b1dd,82.04
+a3,p3_smoke,steps 21-30,80,0.6078,0.575,eb8c5b9d8484b1dd,82.04
+a1,p3_smoke_p1,steps 1-10,80,0.2062,0.6875,9de5463e366cfe88,78.84
+a1,p3_smoke_p1,steps 11-20,80,0.2375,0.7125,9de5463e366cfe88,78.84
+a1,p3_smoke_p1,steps 21-30,80,0.4094,0.7625,9de5463e366cfe88,78.84

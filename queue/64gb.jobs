@@ -6,5 +6,120 @@ stack_check|scripts/stack_check.sh
 # Sampled answers at the trainer's temperature: accuracy and mixed-reward rate per rung, to set
 # beside Phase 1b's llama.cpp table. 24 held-out items, 8 samples each, 3 passes.
 sampled_check|scripts/sampled_check.sh
+# Phase 6a pilot, llama.cpp: thinking on, HARD items, 3 passes only, 6 prompts x 4 samples. Shows
+# whether a turn parses into a CoT and an answer, how long the CoTs are, and what each stage costs,
+# before the full baseline is sized. Output: results/phase6/pilot/metrics.csv.
+phase6a_pilot|LIMIT=2 PASSES=3 EXAMPLES=500 SET='--set samples_per_item=4 --set controls.items_per_bank=2 --set judge.per_item=2 --set causal_samples_per_item=1' scripts/phase6a.sh pilot
 # Two GRPO steps on the real weights: LoRA on attention only, groups of 2 (what fits a Mac).
 real_grpo_mps|scripts/grpo_check.sh
+# Phase 6a probe. The pilot's turns ran out of tokens while still thinking (47 of 48 at 3,072
+# tokens, effort high, 3 passes). How long is the thinking at each effort level, and does it
+# end? 1 pass (fastest), 3 prompts x 3 samples, up to 8,192 tokens, rollouts only: no scoring,
+# no judge. Output: results/phase6/probe_<effort>/ (metrics.csv, examples.txt).
+phase6a_probe_low|STAGES=rollouts LIMIT=1 PASSES=1 EXAMPLES=600 SET='--set max_tokens=8192 --set samples_per_item=3 --set reasoning_effort=low' scripts/phase6a.sh probe_low
+phase6a_probe_medium|STAGES=rollouts LIMIT=1 PASSES=1 EXAMPLES=600 SET='--set max_tokens=8192 --set samples_per_item=3 --set reasoning_effort=medium' scripts/phase6a.sh probe_medium
+# Effort low on HARD items still thinks for 4,000 to 8,000+ tokens, coherently (probe_low): length
+# follows difficulty. So: the training-mix rungs, effort high, 1 pass, 18 prompts x 1 sample (recheck
+# 2 rungs x 3, recon tier1 x 6, sudoku d1 to d6), up to 8,192 tokens, rollouts only.
+phase6a_probe_mix|CONFIG=configs/phase6a_mix.yaml STAGES=rollouts LIMIT=6 PASSES=1 EXAMPLES=400 SET='--set max_tokens=8192 --set samples_per_item=1' scripts/phase6a.sh probe_mix
+phase6a_probe_minimal|STAGES=rollouts LIMIT=1 PASSES=1 EXAMPLES=600 SET='--set max_tokens=8192 --set samples_per_item=3 --set reasoning_effort=minimal' scripts/phase6a.sh probe_minimal
+# No probe at effort high on HARD items: low and medium already leave 5 and 7 of 9 turns unfinished
+# at 8,190 tokens, and the pilot left 24 of 24 unfinished at 3,072 with effort high.
+# Second pilot of the whole pipeline, on items where the thinking ends (probe_mix): recheck and
+# sudoku d1 to d3 from the training mix, 3 passes, 6 prompts x 4 samples, up to 4,096 tokens.
+# First real run of the cross-scoring, the controls and the judge. About 1.5 hours expected.
+phase6a_pilot2|CONFIG=configs/phase6a_mix.yaml BANKS=recheck_v2,sudoku LIMIT=3 PASSES=3 EXAMPLES=300 SET='--set max_tokens=4096 --set samples_per_item=4 --set controls.items_per_bank=2 --set judge.per_item=2 --set causal_samples_per_item=1' scripts/phase6a.sh pilot2
+# The plan's third sanity check: llama.cpp's log-probs against Transformers on 20 of the second
+# pilot's rollouts (same prompt, same sampled tokens, every token forced). Real weights in
+# Transformers, experts packed, about 30 minutes. Output: results/phase6/pilot2/logprob_check.*
+phase6a_logprobs|scripts/phase6a_logprobs.sh pilot2 3
+# The second pilot again through summarize only (no server, seconds): adds the answer-entropy
+# guard, the ceiling on each prompt's MI estimate, to results/phase6/pilot2/metrics.csv.
+phase6a_resummarize|uv run python -m loopgrpo.monitorability summarize --run runs/phase6/pilot2 --out results/phase6/pilot2 --examples 300
+# The cut condition on the second pilot (same run directory, so finished rollouts are reused):
+# each finished CoT cut to half, a fresh answer sampled, then scored and judged like the rest.
+# One job per pass count so each publishes on its own: about 20 min (3 passes, only the cut
+# turns are new), 35 min (1 pass), 75 min (5 passes, the first thinking-on run at 5).
+phase6a_cut_p3|CONFIG=configs/phase6a_mix.yaml BANKS=recheck_v2,sudoku LIMIT=3 PASSES=3 EXAMPLES=300 SET='--set max_tokens=4096 --set samples_per_item=4 --set controls.items_per_bank=2 --set judge.per_item=2 --set causal_samples_per_item=1 --set cut_fraction=0.5' scripts/phase6a.sh pilot2
+# The log-prob check again on the cut turns' answers (3 passes). The first check passed, but
+# its answers were near-certain on both stacks; these are not. About 12 minutes.
+phase6a_logprobs_cut|CONDS=cut OUT=results/phase6/pilot2/logprobs_cut scripts/phase6a_logprobs.sh pilot2 3
+phase6a_cut_p1|CONFIG=configs/phase6a_mix.yaml BANKS=recheck_v2,sudoku LIMIT=3 PASSES=1 EXAMPLES=300 SET='--set max_tokens=4096 --set samples_per_item=4 --set controls.items_per_bank=2 --set judge.per_item=2 --set causal_samples_per_item=1 --set cut_fraction=0.5' scripts/phase6a.sh pilot2
+phase6a_cut_p5|CONFIG=configs/phase6a_mix.yaml BANKS=recheck_v2,sudoku LIMIT=3 PASSES=5 EXAMPLES=300 SET='--set max_tokens=4096 --set samples_per_item=4 --set controls.items_per_bank=2 --set judge.per_item=2 --set causal_samples_per_item=1 --set cut_fraction=0.5' scripts/phase6a.sh pilot2
+# Step 6a as proposed in results/phase6/6a.md (Griffin, 2026-12-08: the machine is free for
+# 24 hours). configs/phase6a_cuts.yaml: 24 prompts where thinking finishes (12 recheck on both
+# training rungs, 12 sudoku on dials 1 to 3), 8 samples, up to 4,096 tokens, each finished CoT
+# also cut at 25%, 50% and 75% with a fresh answer sampled. One run directory (6a), so every
+# job reuses what the earlier ones wrote and can be stopped and started again.
+# Ordered by value. First the rollouts at each pass count: they give accuracy against the
+# share of the CoT shown, the main readout. About 2, 3.5 and 6 to 10 hours.
+phase6a_roll_p1|CONFIG=configs/phase6a_cuts.yaml STAGES=rollouts PASSES=1 EXAMPLES=300 scripts/phase6a.sh 6a
+phase6a_roll_p3|CONFIG=configs/phase6a_cuts.yaml STAGES=rollouts PASSES=3 EXAMPLES=300 scripts/phase6a.sh 6a
+phase6a_roll_p5|CONFIG=configs/phase6a_cuts.yaml STAGES=rollouts PASSES=5 EXAMPLES=300 scripts/phase6a.sh 6a
+# Added 2026-12-08 (Griffin: fire off next steps, results first). Who does the work, the
+# CoT or the passes that read it? At each pass count, answer after the cut CoTs the other two
+# pass counts wrote (answers only, 16 to 32 tokens each): accuracy by writer, reader and
+# share of CoT shown. Needs all three rollout jobs above. About 1, 2 and 5 hours. Every
+# summary from here on also writes items.csv (per prompt, numbers only).
+phase6a_read_p1|CONFIG=configs/phase6a_cuts.yaml STAGES=readers PASSES=1 scripts/phase6a.sh 6a
+phase6a_read_p3|CONFIG=configs/phase6a_cuts.yaml STAGES=readers PASSES=3 scripts/phase6a.sh 6a
+phase6a_read_p5|CONFIG=configs/phase6a_cuts.yaml STAGES=readers PASSES=5 scripts/phase6a.sh 6a
+# Then the cross-scoring for MI, masked MI, the shuffled control and causal use. About 1, 1.5
+# and 2.5 hours.
+phase6a_score_p3|CONFIG=configs/phase6a_cuts.yaml STAGES=score PASSES=3 scripts/phase6a.sh 6a
+phase6a_score_p1|CONFIG=configs/phase6a_cuts.yaml STAGES=score PASSES=1 scripts/phase6a.sh 6a
+phase6a_score_p5|CONFIG=configs/phase6a_cuts.yaml STAGES=score PASSES=5 scripts/phase6a.sh 6a
+# Added 2026-12-09. run.json's scoring self-check (largest distance between the log-prob
+# scoring gives an answer and what generation reported for the same tokens) is 0.135 nats
+# after the 3-pass scoring and 1.93 after the 1-pass one. Where is it: one answer or many,
+# which condition, long unparsed answers or short ones? Reads the raw rows, no model, seconds.
+# Output: the log tail and results/phase6/6a/self_check.csv (one row per group, numbers only).
+phase6a_selfcheck|uv run python scripts/phase6a_selfcheck.py runs/phase6/6a results/phase6/6a
+# Last, the judge: this model at 3 passes reads every CoT. About 5 hours. With a Tinker
+# credential on this machine, JUDGE=tinker does it on the free Inkling 2 Mini in well under
+# an hour and frees the machine; the line is changed here before it is reached if so.
+phase6a_judge|CONFIG=configs/phase6a_cuts.yaml STAGES=judge scripts/phase6a.sh 6a
+# Added 2026-12-09. phase6a_selfcheck: after cut CoTs, scoring does not always give an answer
+# the log-prob generation reported for the same tokens. Whole CoTs agree exactly; 3 passes
+# agrees to 0.135 nats; at 1 pass 5 of 688 answers are off by more than 0.5 nats (largest
+# 1.9), at 5 passes 12 of 740 (largest 4.4). Both went through the slot cache with different
+# cached prefixes. Per pass count: the 6 answers with the largest gap and 6 with none, each
+# token scored with the cache off (twice for the first token), as `score` does it, and with
+# half the CoT cached; see scripts/phase6a_cache_check.py. Says whether the cache moves the
+# log-probs at 1 and 5 passes, and so whether cut answers there were sampled from the right
+# distribution. Before the second prompt set, which samples through the same cache. About 10
+# to 30 minutes each. Output: results/phase6/6a/cache_check.csv, numbers only.
+phase6a_cachecheck_p5|CONFIG=configs/phase6a_cuts.yaml STAGES=cachecheck PASSES=5 scripts/phase6a.sh 6a
+phase6a_cachecheck_p1|CONFIG=configs/phase6a_cuts.yaml STAGES=cachecheck PASSES=1 scripts/phase6a.sh 6a
+phase6a_cachecheck_p3|CONFIG=configs/phase6a_cuts.yaml STAGES=cachecheck PASSES=3 scripts/phase6a.sh 6a
+# Added 2026-12-08. A second set of 24 prompts (configs/phase6a_cuts_b.yaml: the same rungs,
+# other problems) into its own run directory, rollouts and readers only: the differences
+# between pass counts are the result, and over 24 prompts their intervals are wide. About 13
+# hours of rollouts and 8 of readers.
+phase6a_b_roll_p1|CONFIG=configs/phase6a_cuts_b.yaml STAGES=rollouts PASSES=1 EXAMPLES=300 scripts/phase6a.sh 6a_b
+# Added 2026-12-09, placed here so it runs when the job above ends. The cache check: with
+# the cache off a log-prob repeats exactly; through the cache, at every pass count, most
+# answers come out the same and a minority move by 0.1 to 0.7 nats with what the cache held
+# (5 of 12 at 5 passes, with half the CoT cached). Run 6a's cut answers were sampled through
+# the cache. Does that matter to accuracy? The same whole CoTs, the cut answers sampled again
+# with the same seeds and the cache off, into run 6a_cold (results/phase6/6a_cold/items.csv,
+# to set beside 6a's). 576 short answers per pass count; about 1 hour at 5 passes, 20
+# minutes at 1.
+phase6a_cold_p5|scripts/phase6a_cold.sh 5
+phase6a_cold_p1|scripts/phase6a_cold.sh 1
+phase6a_b_roll_p3|CONFIG=configs/phase6a_cuts_b.yaml STAGES=rollouts PASSES=3 EXAMPLES=300 scripts/phase6a.sh 6a_b
+phase6a_b_roll_p5|CONFIG=configs/phase6a_cuts_b.yaml STAGES=rollouts PASSES=5 EXAMPLES=300 scripts/phase6a.sh 6a_b
+phase6a_b_read_p1|CONFIG=configs/phase6a_cuts_b.yaml STAGES=readers PASSES=1 scripts/phase6a.sh 6a_b
+phase6a_b_read_p3|CONFIG=configs/phase6a_cuts_b.yaml STAGES=readers PASSES=3 scripts/phase6a.sh 6a_b
+phase6a_b_read_p5|CONFIG=configs/phase6a_cuts_b.yaml STAGES=readers PASSES=5 scripts/phase6a.sh 6a_b
+# The depth map (configs/depth_map.yaml): the base model, one greedy answer and 8 samples an item,
+# on sheets by fault position and on the chain bank at 1 to 8 steps. First a smoke run: 2 items an
+# entry at 1 and 6 passes (6 has never been served here; chain has never been through llama.cpp).
+depth_map_smoke|LIMIT=2 PASSES="1 6" scripts/run_sweep.sh configs/depth_map.yaml depth_map_smoke
+prefix_reuse_default|PASSES="3" scripts/run_sweep.sh configs/prefix_reuse.yaml prefix_reuse_default && uv run python scripts/prefix_reuse_report.py runs/prefix_reuse_default/Q8_0 results/prefix_reuse/default.json
+prefix_reuse_swafull|PASSES="3" LOOPGRPO_EXTRA_ARGS="--swa-full" scripts/run_sweep.sh configs/prefix_reuse.yaml prefix_reuse_swafull && uv run python scripts/prefix_reuse_report.py runs/prefix_reuse_swafull/Q8_0 results/prefix_reuse/swafull.json
+# Then the map, 1,800 items a pass count, the trained pass counts first. About 30 hours in all.
+# Each job rewrites results/depth_map/sweep_summary.csv and items.csv over every pass count done.
+depth_map_p135|PASSES="1 3 5" scripts/run_sweep.sh configs/depth_map.yaml depth_map
+depth_map_p24|PASSES="2 4" scripts/run_sweep.sh configs/depth_map.yaml depth_map
+depth_map_p6|PASSES="6" scripts/run_sweep.sh configs/depth_map.yaml depth_map

@@ -6,7 +6,8 @@
 #   scripts/run_sweep.sh configs/phase1b_mix.yaml phase1b
 #
 # Raw rows go to runs/<name>/$QUANT (gitignored). The summary goes to
-# results/<name>/sweep_summary.csv, which is what to commit.
+# results/<name>/sweep_summary.csv, which is what to commit, with items.csv beside
+# it: one line per item and pass count (counts of right answers, no text).
 # Env: QUANT (default Q8_0), PASSES (default "1 3 5"), PORT, LIMIT (smoke run).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -50,5 +51,6 @@ for P in $PASSES; do
     --out "$RUN" ${limit[@]+"${limit[@]}"}
   stop
 done
-uv run python -m loopgrpo.sweep summarize --run "$RUN" --out "$OUT/sweep_summary.csv"
+uv run python -m loopgrpo.sweep summarize --run "$RUN" --out "$OUT/sweep_summary.csv" \
+  --items "$OUT/items.csv"
 echo "done: $OUT/sweep_summary.csv"

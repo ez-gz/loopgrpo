@@ -1,8 +1,9 @@
 # Phase 4 (DRAFT): one LoRA adapter per pass count on the Phase 1 training mix.
 #
-# Draft because two things are still open: the LoRA targets for the looped
-# model (Phase 3 reads its module names) and the step count (set once from the
-# Phase 3 cost model). The mix is settled: Phase 1b confirmed the rungs
+# Draft because the step count is still open: the plan sets it once, the same
+# for every arm, from the Phase 3 cost model (results/phase3.md), and that is
+# Griffin's decision. The LoRA targets are settled (Phase 3 trained them on the
+# real model). The mix is settled: Phase 1b confirmed the rungs
 # (results/phase1b.md) and Griffin decided on 2026-12-06 to weight the three
 # banks equally, as here.
 #
@@ -23,6 +24,9 @@ model:
   # expert_cache_gib buys speed with memory. Expert LoRA needs dense.
   experts: dense
   expert_cache_gib: 0 # packed only: unpacked experts kept on the device
+  # eager: the library's attention. flex: the fused kernel (loopgrpo/flex_attn.py,
+  # results/flex_attn.md), on CUDA only.
+  attention: eager
 chat_template_kwargs:
   reasoning_effort: none
   enable_thinking: false
@@ -58,8 +62,16 @@ heldout:
 grpo:
   num_generations: 8
   prompts_per_step: 8
+  # rl in train_prompt only: 0 takes prompts_per_step prompts a step; N > 0
+  # draws until prompts_per_step have mixed rewards, at most N (dynamic sampling).
+  max_draws_per_step: 0
+  # Measured in Phase 3 on the 96 GB card (results/phase3.md): prompts run to
+  # 2,662 tokens and the attention's position bias grows with their square, so
+  # 8 sequences per generation round is the ceiling (2 prompts at once ran out
+  # of memory). 4 completions per backward pass fit too, about 7% faster, but
+  # peak at 86.9 GiB against 78.1 in a 2-step probe: too close to the card.
   prompts_per_generation: 1
-  micro_batch: 1
+  micro_batch: 2
   gradient_checkpointing: true
   temperature: 1.0
   max_completion_length: 32

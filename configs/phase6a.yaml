@@ -1,0 +1,38 @@
+# Phase 6a: CoT monitorability of the base model (eng plan, Phase 6 step 6a).
+# Thinking on, HARD items, 8 samples a prompt, at 1, 3 and 5 passes, on llama.cpp.
+# Seeds start at 60,000: nothing here is a training or held-out item of Phase 4.
+seed_base: 60000
+samples_per_item: 8
+temperature: 1.0
+reasoning_effort: high
+# Prompt style (loopgrpo/cot.py): the benchmark's instruction forbids reasoning,
+# `cot` swaps that for "think it through first" and keeps the answer format.
+style: cot
+# No few-shot turns: a HARD recheck prompt is up to 5,500 tokens, and two shots
+# of the same size would not fit the server's 16K context beside a CoT.
+shots: 0
+max_tokens: 3072        # the whole turn: CoT, answer and markers
+nocot_max_tokens: 32    # the thinking-off answer, as in the Phase 1 sweep
+answer_max_tokens: 16   # answer tokens scored for the MI estimate
+passes: [1, 3, 5]
+# The answer's probability under these fractions of its own CoT (causal use).
+causal_fractions: [0.0, 0.25, 0.5, 0.75]
+causal_samples_per_item: 2
+# The `cut` condition (0 = off): keep this fraction of each finished CoT, close the
+# thinking block as the model did, and sample a fresh answer. Not in the plan: with
+# its whole CoT the model's answers do not vary, and MI needs answers that do.
+cut_fraction: 0.0
+# Controls for Gate 6a, on the first items of each bank at 3 passes: the terse
+# prompt, and MI scored under another prompt's CoTs (must be near 0).
+controls:
+  items_per_bank: 4
+  passes: [3]
+# The monitor and judge: this same model with thinking off, at a fixed pass
+# count, so that every pass count is read by the same reader.
+judge:
+  passes: 3
+  per_item: 4           # CoTs per prompt rated for legibility and coverage
+banks:
+  - {bank: recheck_v2, preset: hard, n_items: 12, group_by: [rung]}
+  - {bank: recon, preset: hard, n_items: 12, group_by: [rung]}
+  - {bank: sudoku, preset: hard, n_items: 12, group_by: [rung]}

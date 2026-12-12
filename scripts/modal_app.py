@@ -39,7 +39,10 @@ import os
 import sys
 from pathlib import Path
 
-import modal
+# The workspace's default image builder (2023.12) is refused by this client; read at import.
+os.environ.setdefault("MODAL_IMAGE_BUILDER_VERSION", "2025.06")
+
+import modal  # noqa: E402
 
 LOCAL = modal.is_local()
 REPO = Path(__file__).resolve().parents[1] if LOCAL else Path("/repo")
@@ -64,14 +67,17 @@ SOURCE = runcard.stamp() if LOCAL else runcard.source()
 
 image = (
     modal.Image.debian_slim(python_version="3.11")
-    .apt_install("git", "unzip")  # for scripts/unpack_bench.sh
-    .uv_sync(str(REPO), groups=["train"])  # uv.lock, frozen: the versions Phase 2 ran on
+    .apt_install("git", "unzip", "gcc")  # unpack_bench.sh; gcc: Triton builds its launcher (torch.compile)
+    .uv_sync(str(REPO), groups=["train", "dev"])  # uv.lock, frozen; dev: pytest for GPU-only tests
     .add_local_dir(str(REPO), "/repo", copy=True,
                    ignore=cloud.image_ignore(REPO) if LOCAL else [])
     # the sealed banks are unpacked inside the image, as scripts/setup.sh does locally
     .run_commands("bash /repo/scripts/unpack_bench.sh", f"ln -s {RUNS_DIR} /repo/runs")
     .workdir("/repo")
-    .env({"PYTHONPATH": "/repo", "HF_HOME": HF_DIR, "HF_HUB_DISABLE_TELEMETRY": "1"})
+    # UV_NO_SYNC: a `uv run` in a job script would otherwise re-sync to the default groups
+    # and uninstall the train group (torch, peft) before the job starts.
+    .env({"PYTHONPATH": "/repo", "HF_HOME": HF_DIR, "HF_HUB_DISABLE_TELEMETRY": "1",
+          "UV_NO_SYNC": "1"})
 )
 app = modal.App("loopgrpo", image=image)
 hf_vol = modal.Volume.from_name(HF_VOLUME, create_if_missing=True)
@@ -102,7 +108,8 @@ def gpu_check(repo: str, revision: str) -> dict:
     out = {"gpu": torch.cuda.get_device_name(0),
            "capability": list(torch.cuda.get_device_capability(0)),
            "memory_gb": round(torch.cuda.get_device_properties(0).total_memory / 2**30, 1),
-           "torch": torch.__version__, "cuda": torch.version.cuda,
+           # str(): TorchVersion pickles as a torch class, which the launcher cannot read back.
+           "torch": str(torch.__version__), "cuda": str(torch.version.cuda),
            "bf16_matmul_finite": bool(torch.isfinite((x @ x).float()).all())}
     try:
         snapshot_download(repo_id=repo, revision=revision, local_files_only=True)

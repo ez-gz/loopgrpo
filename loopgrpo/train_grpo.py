@@ -32,7 +32,11 @@ THINK_FALLBACK = "<think>"
 
 
 def load_config(path) -> dict:
-    return yaml.safe_load(Path(path).read_text())
+    """A YAML config. With `base: other.yaml` (a file beside it), that config
+    with this one's top-level keys in place of its own."""
+    cfg = yaml.safe_load(Path(path).read_text())
+    base = cfg.pop("base", None)
+    return load_config(Path(path).parent / base) | cfg if base else cfg
 
 
 def apply_overrides(cfg: dict, sets: list[str]) -> None:
@@ -380,6 +384,12 @@ def load_model(mc: dict):
     got = getattr(model.config.get_text_config(), "loop_num_passes", None)
     if mc.get("passes") is not None and got != mc["passes"]:
         raise SystemExit(f"model loaded at {got} passes, config asked for {mc['passes']}")
+    attention = mc.get("attention", "eager")
+    if attention == "flex":  # the fused kernel (flex_attn.py); results/flex_attn.md has the numbers
+        from . import flex_attn
+        flex_attn.install(model)
+    elif attention != "eager":
+        raise SystemExit(f"model.attention is eager or flex, not {attention!r}")
     return model
 
 
@@ -404,6 +414,8 @@ def _grpo_args(cfg: dict, out: Path, track: bool) -> dict:
     per_step = g["prompts_per_step"] * group
     if per_gen % micro or per_step % per_gen:
         raise SystemExit("micro_batch must divide a generation, and a generation the step")
+    if g.get("max_draws_per_step"):
+        raise SystemExit("grpo.max_draws_per_step (dynamic sampling) is train_prompt's; set it to 0 here")
     return {
         "output_dir": str(out / "trainer"), "run_name": cfg["name"], "seed": cfg["seed"],
         "learning_rate": g["learning_rate"], "lr_scheduler_type": "constant",
@@ -528,6 +540,10 @@ def train(args) -> None:
         train_dataset=Dataset.from_list(rows),
         peft_config=lora_config(cfg["lora"]),
         callbacks=[Heldout()])
+    # PEFT rebuilds each expert stack on every layer call; see expert_lora.py.
+    from . import expert_lora
+    switched = expert_lora.install(trainer.model)
+    print(f"expert LoRA on the activation path: {switched} modules", flush=True)
     if trainer.model.device.type != cfg["model"]["device"]:
         raise SystemExit(f"model is on {trainer.model.device.type}, config says "
                          f"{cfg['model']['device']}: pass --device")
@@ -544,12 +560,18 @@ def train(args) -> None:
 
     evals = [json.loads(line) for line in evals_path.read_text().splitlines()]
     hist = reward.history
+    # The reward is called once per generation round, several times a step:
+    # `first10` and `last10` are ten of those groups (little more than one step
+    # at 8 prompts a step), the `_steps` fields ten whole steps.
+    ten = 10 * max(1, len(hist) // max(1, trainer.state.global_step))
     summary = {"name": name, "steps": trainer.state.global_step,
                "max_weight_change": change, "weights_finite": finite,
                "no_signal_mean": sum(h["no_signal"] for h in hist) / len(hist),
                "train_reward_first10": sum(h["accuracy"] for h in hist[:10]) / len(hist[:10]),
                "train_reward_last10": sum(h["accuracy"] for h in hist[-10:]) / len(hist[-10:]),
-               "first_batch": reward.first_batch,
+               "train_reward_first10_steps": sum(h["accuracy"] for h in hist[:ten]) / len(hist[:ten]),
+               "train_reward_last10_steps": sum(h["accuracy"] for h in hist[-ten:]) / len(hist[-ten:]),
+               "first_batch": reward.first_batch, "expert_lora_modules": switched,
                "peak_gpu_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2)
                if torch.cuda.is_available() else None,
                "heldout_first": evals[0], "heldout_last": evals[-1]}

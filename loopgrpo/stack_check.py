@@ -105,7 +105,10 @@ def tf(args) -> None:
     model = T.load_model(mc).to(args.device).eval()
     if args.adapter:
         import peft
+
+        from . import expert_lora
         model = peft.PeftModel.from_pretrained(model, args.adapter).eval()
+        expert_lora.install(model)  # the path the adapter was trained on
     load_s = time.time() - t0
     runcard.write(Path(args.out) / "runcard.json", kind="stack_check", passes=args.passes,
                   seed=cfg["seed"], config=cfg | {"limit": args.limit, "experts": args.experts})
