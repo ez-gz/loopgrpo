@@ -1,5 +1,8 @@
 # Week-2 contract (step 4)
 
+> **From step 6 on, `docs/contract_week2_v2.md` replaces this contract's runs and costs** (written
+> 2026-12-12 after step 5). The hypotheses, notation and rungs below still hold.
+
 Step 4 of `docs/reviews/2026-12-10-review-2.md`. Written 2026-12-10, before the depth map (step 2)
 landed. Everything below is fixed before any week-2 result exists. The rungs are chosen from the
 depth map by rules written here and applied by code (`contract_picks` in
