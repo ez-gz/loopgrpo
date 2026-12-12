@@ -34,8 +34,8 @@ Two findings change the contract:
   below is a formatting failure.
 - **Files:** `results/depth_map/sweep_summary.csv` (cells) and `items.csv` (right answers per
   item, never samples). Tables from `scripts/depth_map_report.py results/depth_map`.
-- **Still running:** passes 2, 4 and 6 (`depth_map_p24_b`, `depth_map_p6_b`). They complete the
-  curve for an addendum. They cannot move the picks: the rules read only 1, 3 and 5 passes, the
+- **Passes 2, 4 and 6** ran afterwards (`depth_map_p24_b`, `depth_map_p6_b`) and are in the
+  addendum at the end. They cannot move the picks: the rules read only 1, 3 and 5 passes, the
   depths week 2 trains and evaluates at.
 - **Cross-check with the GPU stack:** on step 1's five sheet rungs of 6+ lines, this map's base
   scores 5.4%, 32% and 39% at 1, 3 and 5 passes. Step 1 measured 3.8%, 32.9% and 39.2% on
@@ -173,3 +173,46 @@ mixed at 3 and 5 passes. They aren't: about 32% are.
 The lever, if it does bind: sampling is now ~85% of an RL step at 3 and 5 passes, and each draw is one prompt's
 prefill plus 32 decode steps at batch 8. Batching prompts per draw, or capturing the decode step
 as a CUDA graph, would cut it. Neither is built or measured.
+
+## Addendum: passes 2, 4 and 6
+
+Same items, same settings: `depth_map_p24_b` and `depth_map_p6_b` on the 64 GB Mac (the 4- and
+6-pass legs took 4.5 and 5.9 hours), $0. Greedy answers parse 96–100% of the time at every depth.
+The picks are unchanged: `scripts/depth_map_report.py` prints the same stream, primary pool and
+draw cap with all six pass counts in the files.
+
+Sheets of 6 lines or more, pooled, %:
+
+| Sheet | | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|---|
+| noref | greedy | 2 | 19 | 30 | 34 | 38 | 39 |
+| noref | sampled | 1 | 11 | 19 | 26 | 26 | 28 |
+| noref | mixed | 4 | 18 | 26 | 27 | 26 | 26 |
+| ref | greedy | 6 | 12 | 20 | 22 | 27 | 26 |
+| ref | sampled | 2 | 5 | 11 | 14 | 16 | 15 |
+| ref | mixed | 8 | 12 | 20 | 23 | 24 | 23 |
+
+Greedy accuracy %, faults 4+ lines from the end:
+
+| Sheet | Items | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|---|
+| noref, 6–8 lines | 35 | 0 | 6 | 23 | 26 | 29 | 29 |
+| noref, 14+ lines | 144 | 0 | 10 | 21 | 27 | 31 | 31 |
+
+1. **The untrained curve is concave and flat by 5 passes.** Each extra pass buys less: on noref
+   sheets of 6+ lines, +17, +11, +4, +4 and +1 points greedy from 1 to 6 passes. A sixth pass
+   moves each bank's pooled greedy accuracy by 1 point at most; single rungs move up to 4 points
+   either way, inside their noise at 100 items.
+2. **Far-back faults keep gaining longest.** Faults 4+ lines back gain 6–10 points from 3 to 5
+   passes and none from 5 to 6; last-line faults on short sheets are flat from 3 passes.
+3. **Mixed groups plateau by 3–4 passes.** On long sheets they are 26–27% (noref) and 20–24%
+   (ref) from 3 to 6 passes, so a 5-pass arm draws about as many prompts a step as a 3-pass arm
+   (step 5: ~25 a step, 32% kept).
+4. **`chain` stays flat.** Step counts of 2 or more never beat the most common answer by more
+   than 11 points at any of the six depths (best: 2 steps at 5 passes, 28% against 17%). One step
+   is 65, 49, 54, 61, 65 and 68%.
+
+For week 2 this sharpens what H2's unlock contrast asks. The base's own gain from 3 to 5 passes
+is +8 points on these sheets and from 5 to 6 is +1. If training at 5 passes does better than
+training at 3, beyond that base gain, the adapter has used depth the base could not.
+

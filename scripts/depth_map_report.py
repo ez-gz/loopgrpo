@@ -5,8 +5,8 @@
 Reads sweep_summary.csv and items.csv (loopgrpo.sweep summarize) and prints:
 
 1. greedy and sampled accuracy by rung and pass count, per bank;
-2. chain against always giving its most common answer: the bank enters
-   training only if greedy beats that by 15 points at some step count;
+2. chain against always giving its most common answer: a step count of 2 or
+   more enters training if greedy beats that by 15 points at 1, 3 or 5 passes;
 3. noref sheets by where the fault sits, counted back from the last line:
    whether loops buy finding the line or redoing it;
 4. the rungs, primary pool and draw cap of docs/contract_week2.md, by its rules.
@@ -26,6 +26,11 @@ ARM_PASSES = (1, 3, 5)  # the depths week 2 trains and evaluates at
 CHAIN_MIN_STEPS = 2     # one step is not serial
 
 
+def steps(rung: str) -> int:
+    """A chain rung's step count: `chain:h3` is 3."""
+    return int("".join(c for c in rung.rsplit(":", 1)[-1] if c.isdigit()))
+
+
 def contract_picks(summary: list[dict], lines: dict[tuple[str, str], int]) -> dict:
     """docs/contract_week2.md's rules, applied to the depth map's cells.
 
@@ -40,9 +45,6 @@ def contract_picks(summary: list[dict], lines: dict[tuple[str, str], int]) -> di
     cell = {(r["entry"], r["rung"], int(r["passes"])): r for r in summary
             if r["rung"] != "ALL" and int(r["passes"]) in ARM_PASSES}
     rungs = list(dict.fromkeys((e, k) for e, k, _ in cell))
-
-    def steps(k: str) -> int:
-        return int("".join(c for c in k.rsplit(":", 1)[-1] if c.isdigit()))
 
     def best(e: str, k: str, f) -> float:
         return max(f(r) for (e2, k2, _), r in cell.items() if (e2, k2) == (e, k))
@@ -92,7 +94,8 @@ def main(d: Path) -> None:
         print(table(["rung", "items", "majority"] + [f"g p{p}" for p in passes] + [f"s p{p}" for p in passes],
                     rows) + "\n")
 
-    chain = [r for r in summary if r["entry"] == "chain" and r["rung"] != "ALL"]
+    chain = [r for r in summary if r["entry"] == "chain" and r["rung"] != "ALL"
+             and steps(r["rung"]) >= CHAIN_MIN_STEPS and int(r["passes"]) in ARM_PASSES]
     if chain:
         best = max(chain, key=lambda r: float(r["greedy_accuracy"]) - float(r["majority_rate"]))
         margin = float(best["greedy_accuracy"]) - float(best["majority_rate"])
@@ -100,7 +103,8 @@ def main(d: Path) -> None:
         print(f"**chain {verdict}**: its best cell is {best['rung']} at {best['passes']} passes, greedy "
               f"{pct(float(best['greedy_accuracy']))}% against {pct(float(best['majority_rate']))}% for the "
               f"most common answer, a margin of {100 * margin:.0f} points (the rule asks "
-              f"{100 * CHAIN_MARGIN:.0f}).\n")
+              f"{100 * CHAIN_MARGIN:.0f}; step counts of {CHAIN_MIN_STEPS}+ at passes "
+              f"{', '.join(map(str, ARM_PASSES))}).\n")
 
     noref = [r for r in items if r["entry"] == "recheck_v2_noref" and r["fault_line"]]
     if noref:
