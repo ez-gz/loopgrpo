@@ -518,15 +518,16 @@ def patch(args) -> None:
         mc["expert_cache_gib"] = args.cache_gib
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    runcard.write(out / "runcard.json", kind="interp_patch", passes=MAX_PASSES, seed=cfg["seed_base"],
-                  config={"model": mc, "from": str(run_dir), "groups": args.groups, "twin": args.twin,
-                          "patches": PATCHES, "items": chosen})
     tok = AutoTokenizer.from_pretrained(mc["id"], revision=mc.get("revision"))
     model, meta, t0, results = None, prompt.model_meta(), time.time(), {}
     for n, c in enumerate(chosen):
         path = out / (c["item_id"].replace("/", "__") + ".json")
         if not path.exists():
-            if model is None:  # loaded only if a sheet is left to run
+            if model is None:  # only when a sheet is left to run: a table rebuild keeps the run card
+                runcard.write(out / "runcard.json", kind="interp_patch", passes=MAX_PASSES,
+                              seed=cfg["seed_base"], config={"model": mc, "from": str(run_dir),
+                                                             "groups": args.groups, "twin": args.twin,
+                                                             "patches": PATCHES, "items": chosen})
                 model = T.load_model(mc).to(args.device).eval()
             res = patch_one(model, tok, recs[c["item_id"]], meta, args.device, twin=args.twin)
             path.write_text(json.dumps(res) + "\n")
