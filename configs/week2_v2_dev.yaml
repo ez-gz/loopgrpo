@@ -1,0 +1,13 @@
+# The week-2 v2 dev set (docs/contract_week2_v2.md, step v2-1): the learning-rate
+# sweep is read here, never on the eval set (configs/week2_v2_eval.yaml), so the
+# choice of rate does not tune to the items every contrast is read on.
+#
+#   python -m loopgrpo.stack_check tf --config configs/week2_v2_dev.yaml --passes 3 \
+#       --limit 200 --experts dense --device cuda --batch-size B --adapter DIR --out runs/NAME
+#
+# The eval set's rungs and dropped training items, from other seeds.
+base: week2_v2_eval.yaml
+name: week2_v2_dev
+heldout:
+  seed_base: 120000
+  n_items: 200 # per rung

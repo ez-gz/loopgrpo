@@ -40,23 +40,60 @@ def sample(model, prompt_ids: torch.Tensor, n: int, *, max_new_tokens: int, temp
            stop_ids: tuple[int, ...], generator: torch.Generator | None = None) -> list[list[int]]:
     """`n` completions of one prompt ([1, P] token ids), each cut after its
     first stop token. Plain temperature sampling: no top-k, no top-p."""
-    out = model(input_ids=prompt_ids, use_cache=True)
+    return sample_many(model, [prompt_ids], n, max_new_tokens=max_new_tokens, temperature=temperature,
+                       stop_ids=stop_ids, generator=generator)[0]
+
+
+@torch.no_grad()
+def sample_many(model, prompts: list[torch.Tensor], n: int, *, max_new_tokens: int, temperature: float,
+                stop_ids: tuple[int, ...], generator: torch.Generator | None = None,
+                pad_id: int = 0) -> list[list[list[int]]]:
+    """`n` completions of each prompt ([1, P_i] token ids), decoded as one
+    batch of len(prompts) x n rows. Decoding is bound by kernel launches, not
+    arithmetic (results/step5.md: ~20,000 ops a token at 3 passes), so k
+    prompts cost about what one does.
+
+    Prompts of unequal length are left-padded, masked, and given positions that
+    start at 0 at each prompt's first real token: the model takes relative
+    distance from cache indices, which padding shifts equally for query and key,
+    so each row computes what it would alone (tests/test_prompt_step.py). The
+    prefill keeps only the last position's logits."""
+    device = prompts[0].device
+    k, width = len(prompts), max(p.shape[1] for p in prompts)
+    ids = torch.full((k, width), pad_id, dtype=torch.long, device=device)
+    mask = torch.zeros((k, width), dtype=torch.long, device=device)
+    for i, p in enumerate(prompts):
+        ids[i, width - p.shape[1]:] = p[0]
+        mask[i, width - p.shape[1]:] = 1
+    padded = not bool(mask.all())
+    kw = {}
+    if padded:
+        pos = (mask.cumsum(-1) - 1).clamp(min=0)
+        kw = {"attention_mask": mask, "position_ids": pos}
+    out = model(input_ids=ids, use_cache=True, logits_to_keep=1, **kw)
     name, cache = _cache_of(out)
-    _fork(cache, n, prompt_ids.device)
-    logits = out.logits[:, -1].expand(n, -1)
-    stop = torch.tensor(stop_ids, device=prompt_ids.device)
-    done = torch.zeros(n, dtype=torch.bool, device=prompt_ids.device)
+    rows = torch.arange(k, device=device).repeat_interleave(n)
+    cache.reorder_cache(rows)  # also carries the looped model's convolution state
+    logits = out.logits[:, -1][rows]
+    if padded:
+        mask, pos = mask[rows], pos[rows, -1:]
+    stop = torch.tensor(stop_ids, device=device)
+    done = torch.zeros(k * n, dtype=torch.bool, device=device)
     tokens = []
     for _ in range(max_new_tokens):
         probs = torch.softmax(logits.float() / temperature, -1)
-        nxt = torch.multinomial(probs.cpu(), 1, generator=generator).to(prompt_ids.device)
+        nxt = torch.multinomial(probs.cpu(), 1, generator=generator).to(device)
         tokens.append(nxt)
         done |= torch.isin(nxt.squeeze(1), stop)
         if bool(done.all()):
             break
-        logits = model(input_ids=nxt, use_cache=True, **{name: cache}).logits[:, -1]
-    rows = torch.cat(tokens, 1).tolist()
-    return [_cut(r, stop_ids) for r in rows]
+        if padded:
+            mask = torch.cat([mask, torch.ones_like(nxt)], 1)
+            pos = pos + 1
+            kw = {"attention_mask": mask, "position_ids": pos}
+        logits = model(input_ids=nxt, use_cache=True, **{name: cache}, **kw).logits[:, -1]
+    cut = [_cut(r, stop_ids) for r in torch.cat(tokens, 1).tolist()]
+    return [cut[i * n:(i + 1) * n] for i in range(k)]
 
 
 def _cut(ids: list[int], stop_ids: tuple[int, ...]) -> list[int]:

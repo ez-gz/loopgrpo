@@ -212,6 +212,54 @@ def test_sampling_follows_the_model_and_stops_at_a_stop_token():
     assert a == b and len({tuple(r) for r in a}) > 1
 
 
+@pytest.mark.parametrize("passes", [1, 3])
+def test_a_left_padded_batch_computes_what_each_prompt_does_alone(passes):
+    """sample_many's premise: prompts of unequal length, left-padded and masked,
+    with positions counted from each prompt's first real token, give each row
+    the logits it gets alone, at the prefill and at every decode step after the
+    cache is forked. A window of 8 puts the sliding layers' cut inside the
+    prompts, and the short convolutions see the padding's edge."""
+    model = looped(passes, sliding_window_size=8).eval()
+    g = torch.Generator().manual_seed(3)
+    prompts = [torch.randint(2, 200, (1, n), generator=g) for n in (19, 11, 6)]
+    k, n, width = len(prompts), 2, 19
+    ids = torch.zeros((k, width), dtype=torch.long)
+    mask = torch.zeros((k, width), dtype=torch.long)
+    for i, p in enumerate(prompts):
+        ids[i, width - p.shape[1]:], mask[i, width - p.shape[1]:] = p[0], 1
+    pos = (mask.cumsum(-1) - 1).clamp(min=0)
+    forced = torch.randint(2, 200, (k * n, 3), generator=g)
+    with torch.no_grad():
+        out = model(input_ids=ids, attention_mask=mask, position_ids=pos, use_cache=True, logits_to_keep=1)
+        rows = torch.arange(k).repeat_interleave(n)
+        out.cache.reorder_cache(rows)
+        got = [out.logits[:, -1][rows]]
+        mask, pos = mask[rows], pos[rows, -1:]
+        for t in range(forced.shape[1] - 1):
+            mask, pos = torch.cat([mask, torch.ones((k * n, 1), dtype=torch.long)], 1), pos + 1
+            got.append(model(input_ids=forced[:, t:t + 1], attention_mask=mask, position_ids=pos,
+                             cache=out.cache, use_cache=True).logits[:, -1])
+        got = torch.stack(got, 1)  # [k*n, steps, vocab]
+        for r in range(k * n):
+            alone = torch.cat([prompts[r // n], forced[r:r + 1, :-1]], 1)
+            want = model(input_ids=alone).logits[0, -forced.shape[1]:]
+            assert torch.allclose(got[r], want, atol=1e-4), (r, float((got[r] - want).abs().max()))
+
+
+def test_sample_many_samples_each_prompt_as_it_would_alone():
+    model = looped(3).eval()
+    g = torch.Generator().manual_seed(4)
+    prompts = [torch.randint(2, 200, (1, n), generator=g) for n in (PROMPT_LEN, 12, PROMPT_LEN)]
+    kw = {"max_new_tokens": 4, "temperature": COLD, "stop_ids": (-1,)}
+    together = S.sample_many(model, prompts, 3, **kw)
+    assert together == [S.sample(model, p, 3, **kw) for p in prompts]
+    # a stop token ends a row; the batch runs on until every row has stopped
+    first = together[1][0][0]
+    stopped = S.sample_many(model, prompts, 2, **{**kw, "stop_ids": (first,)})
+    assert stopped[1] == [[first]] * 2
+    assert all(len(r) == 4 or r[-1] == first for rs in stopped for r in rs)
+
+
 def test_advantages_and_loss():
     assert S.advantages(torch.tensor([1.0, 1.0, 1.0])).tolist() == [0.0, 0.0, 0.0]  # no signal
     adv = S.advantages(torch.tensor([1.0, 0.0, 0.0, 1.0]))
