@@ -1,0 +1,14 @@
+{
+  "passes": 3,
+  "len": 1907,
+  "flex_vs_eager": {
+    "max_logit_diff": 1.163055419921875,
+    "grad_rel_diff": 0.07120826095342636,
+    "grad_cosine": 1.003154993057251
+  },
+  "eager_batch_shape_floor": {
+    "max_logit_diff": 1.0506670475006104,
+    "grad_rel_diff": 0.0726948156952858,
+    "grad_cosine": 1.003048300743103
+  }
+}

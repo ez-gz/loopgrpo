@@ -75,7 +75,8 @@ def train(model, x, zero: bool = True, scale: float = 1.0):
 
 
 def grads(model) -> torch.Tensor:
-    return torch.cat([p.grad.detach().float().flatten().cpu() for p in model.parameters()
+    # float64: in float32 the cosine over this many elements read 1.003
+    return torch.cat([p.grad.detach().double().flatten().cpu() for p in model.parameters()
                       if p.requires_grad and p.grad is not None])
 
 

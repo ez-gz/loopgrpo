@@ -1,0 +1,19 @@
+run,passes,exit,step1_s,step2_s,peak_gpu_gib,error
+po_ckpt_mix_p3,3,0,31.9,38.1,73.77,
+po_ckpt_mix_p3_flex,3,0,43.8,40.0,73.78,
+po_ckpt_mix_p5,5,0,48.0,59.5,83.47,
+po_ckpt_recheck_p1,1,0,10.2,7.2,59.13,
+po_ckpt_recheck_p3,3,0,38.0,39.7,73.84,
+po_ckpt_recheck_p3_flex,3,0,48.8,42.2,84.6,
+po_ckpt_recheck_p5,5,0,24.3,58.3,82.22,
+po_mix_p3,3,1,,,,torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 280.00 MiB. GPU 0 has a total capacity of 95.03 GiB of which 284.31 MiB is free. Process 1 has 94.
+po_recheck_p1,1,0,7.9,6.1,74.45,
+po_recheck_p1_flex,,1,,,,--set model.attention: no such config key
+po_recheck_p3,3,1,,,,torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 32.00 MiB. GPU 0 has a total capacity of 95.03 GiB of which 28.31 MiB is free. Process 1 has 94.99
+po_recheck_p3_flex,,1,,,,--set model.attention: no such config key
+po_recheck_p5,5,1,,,,torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 32.00 MiB. GPU 0 has a total capacity of 95.03 GiB of which 60.31 MiB is free. Process 1 has 94.96
+trl_mix_p3_flex,3,0,,141.2,69.18,
+trl_recheck,3,0,,89.62,59.82,
+trl_recheck_big,3,0,,77.8,73.25,
+trl_recheck_big_flex,3,0,,83.32,72.58,
+trl_recheck_p1_big,1,0,,33.41,66.83,

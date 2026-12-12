@@ -1,0 +1,4 @@
+{"n_items": 1, "n_samples": 2, "accuracy": 1.0, "reward_mixed": 0.0, "answers_differ": 0.0, "thinking_after_answer": 0.0, "shot_echo": 0.0, "repetition": 0.0, "parsed": 1.0, "clean": 1.0, "mean_tokens": 3.0, "no_signal": 1.0}
+{"n_items": 1, "n_samples": 2, "accuracy": 0.0, "reward_mixed": 0.0, "answers_differ": 1.0, "thinking_after_answer": 0.0, "shot_echo": 1.0, "repetition": 0.0, "parsed": 1.0, "clean": 1.0, "mean_tokens": 3.0, "no_signal": 1.0}
+{"n_items": 1, "n_samples": 2, "accuracy": 1.0, "reward_mixed": 0.0, "answers_differ": 0.0, "thinking_after_answer": 0.0, "shot_echo": 0.0, "repetition": 0.0, "parsed": 1.0, "clean": 1.0, "mean_tokens": 3.0, "no_signal": 1.0}
+{"n_items": 1, "n_samples": 2, "accuracy": 0.0, "reward_mixed": 0.0, "answers_differ": 1.0, "thinking_after_answer": 0.0, "shot_echo": 0.0, "repetition": 0.0, "parsed": 0.5, "clean": 0.5, "mean_tokens": 18.0, "no_signal": 1.0}
