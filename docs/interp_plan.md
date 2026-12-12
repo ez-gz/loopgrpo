@@ -144,7 +144,9 @@ that C singles out, such as one loop layer's MLP on the task's distribution.
 ## Pitfalls we plan around
 
 - A probe shows information is present, not that it is used; C is the check.
-- A logit lens shared across passes misreads early passes (Wang & Reid). We decode each pass
-  separately and prefer probes.
+- A logit lens shared across passes misreads early passes (Wang & Reid). We need no lens for
+  the answer: the post-loop layers see only the last pass, so the k-pass run's output *is*
+  pass k's answer, and a 5-pass run's loop states are the smaller runs' (checked on every
+  pilot item). For the inner states we prefer probes.
 - Zero ablation pushes a model off its input distribution; we resample instead.
 - An attribution graph is one prompt's trace, not an algorithm; we aggregate over many sheets.

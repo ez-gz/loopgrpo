@@ -239,6 +239,31 @@ def depth_table(results: list[dict]) -> list[dict]:
     return rows
 
 
+KINDS = ("corrected", "copy_fault", "copy_other_line", "other")
+
+
+def digit_token(tok, value: int) -> int:
+    """The first token with a digit in ` value`: what the digit position predicts."""
+    ids = tok(" " + str(value), add_special_tokens=False)["input_ids"]
+    return next(t for t in ids if any(ch.isdigit() for ch in tok.decode([t])))
+
+
+def answer_kinds(tok, res: dict, problem: str) -> dict:
+    """{passes: kind} of the top token at the digit position: the corrected result's
+    first digits, the faulty line's printed result's, another line's printed
+    result's, or none of those."""
+    m = res["meta"]
+    shown = {int(x[1]): int(x[5].replace(",", "")) for x in sheet._LINE.finditer(problem)}
+    corrected, fault = digit_token(tok, m["corrected"]), digit_token(tok, shown[m["fault_line"]])
+    others = {digit_token(tok, v) for i, v in shown.items() if i != m["fault_line"]}
+    kinds = {}
+    for p, a in res["answer"].items():
+        top = a["top"][0][0]
+        kinds[p] = ("corrected" if top == corrected else "copy_fault" if top == fault
+                    else "copy_other_line" if top in others else "other")
+    return kinds
+
+
 def _mean(xs):
     xs = [x for x in xs if x is not None and not (isinstance(x, float) and math.isnan(x))]
     return sum(xs) / len(xs) if xs else None
@@ -249,6 +274,11 @@ def report(args) -> None:
     run, out = Path(args.run), Path(args.out)
     card = json.loads((run / "runcard.json").read_text())
     chosen = card["config"]["items"]
+    mc, src = card["config"]["model"], yaml.safe_load(Path(card["config"]["source"]).read_text())
+    entry = next(e for e in src["banks"] if e["name"] == card["config"]["entry"])
+    problems = {r["item"]["item_id"]: r["item"]["problem"] for r in sweep.select_items(entry, src["seed_base"])}
+    from transformers import AutoTokenizer
+    tok = AutoTokenizer.from_pretrained(mc["id"], revision=mc.get("revision"))
     results, rows, pass_rows = [], [], []
     for c in chosen:
         path = _file(run, c["item_id"])
@@ -259,6 +289,7 @@ def report(args) -> None:
         results.append(res)
         row = item_row(res, c["group"], c["item_id"])
         row |= {f"llama_greedy_p{p}": v for p, v in c["llama_greedy"].items()}
+        row |= {f"top_p{p}": k for p, k in sorted(answer_kinds(tok, res, problems[c["item_id"]]).items())}
         rows.append(row)
         pass_rows += [{"group": c["group"], "item_id": c["item_id"], **r} for r in per_pass(res, loop)]
     if not results:
@@ -277,6 +308,7 @@ def report(args) -> None:
                             "mean_lp": _mean([r.get(f"lp_p{p}") for r in mine]),
                             "greedy_right": _mean([r.get(f"greedy_p{p}") for r in mine]),
                             "fix_vs_copy": _mean([r.get(f"fix_vs_copy_p{p}") for r in mine]),
+                            **{f"top_{k}": _mean([int(r.get(f"top_p{p}") == k) for r in mine]) for k in KINDS},
                             **{k: _mean([r.get(k) for r in pr]) for k in
                                ("step", "step_final_layer", "to_last", "to_last_final_layer",
                                 "experts_kept", "fault_share", "fault_chance", "sheet_mass")}})
@@ -311,6 +343,162 @@ def _write(path: Path, rows: list[dict]) -> None:
         w = csv.DictWriter(f, keys)
         w.writeheader()
         w.writerows(rows)
+
+# ---------------------------------------------------------------- patch: do the messages carry where the fault is?
+
+def move_fault(problem: str) -> dict | None:
+    """The same sheet with its faulty line f printed right and line g, the end of
+    the sheet farther from f, printed wrong by f's error (minus it if plus would
+    change g's digit count), each result in its line's own format. Returns the
+    twin's problem, g, g's right result and its printed one; None for a sheet
+    whose lines read each other, or when neither sign keeps g's digit count."""
+    lines = list(sheet._LINE.finditer(problem))
+    if any(sheet._REF.search(m[0]) for m in lines):
+        return None
+    f = sheet.fault(problem)
+    fi, n = f["fault_line"], len(lines)
+    g = 1 if fi > n / 2 else n
+    shown = {int(m[1]): int(m[5].replace(",", "")) for m in lines}
+    err, right = shown[fi] - f["corrected"], shown[g]
+    wrong = next((v for v in (right + err, right - err) if v > 0 and len(str(v)) == len(str(right))), None)
+    if wrong is None:
+        return None
+    out = problem
+    for i, v in ((fi, f["corrected"]), (g, wrong)):
+        m = lines[i - 1]
+        out = out.replace(m[0], m[0][: m.start(5) - m.start()] + (f"{v:,}" if "," in m[5] else str(v)), 1)
+    moved = sheet.fault(out)
+    if (moved["fault_line"], moved["corrected"]) != (g, right):
+        raise ValueError("moving the fault did not move it")
+    return {"problem": out, "line": g, "corrected": right, "printed": wrong}
+
+
+PATCHES = {"own2": (2, ()), "own3": (3, ()), "p2": (2, (2,)), "p3": (3, (3,))}  # passes, passes patched
+
+
+def patch_one(model, tok, rec: dict, meta, device: str) -> dict | None:
+    """The fault-moving test for one sheet (module docstring of `patch`). None
+    when the twin sheet cannot be built or tokenises to another length."""
+    import torch
+    item, lm = rec["item"], interp.text_model(model)
+    moved = move_fault(item["problem"])
+    if moved is None:
+        return None
+    f = sheet.fault(item["problem"])
+
+    def text(problem):
+        return prompt.render(env.build_messages({**item, "problem": problem}, rec["shots"]), meta)
+
+    own = layout(tok, text(item["problem"]), item["problem"], str(item["answer"]))
+    twin = layout(tok, text(moved["problem"]), moved["problem"], str(item["answer"]))
+    if len(twin["ids"]) != len(own["ids"]) or twin["lines"] != own["lines"]:
+        return None
+    j, n_answer = own["first_digit"], len(own["answer_ids"])
+    first_f, first_g = digit_token(tok, f["corrected"]), digit_token(tok, moved["corrected"])
+    if first_f == first_g:
+        return None
+    n_loop = lm.config.loop_layer_index_end - lm.config.loop_layer_index_start
+    loop = range(lm.config.loop_layer_index_start, lm.config.loop_layer_index_end)
+    line_f, line_g = f["fault_line"], moved["line"]
+
+    def run(ids, passes, capture=(), replace=None):
+        T.set_passes(model.config, passes)
+        x = torch.tensor([ids], device=device)
+        with torch.no_grad(), interp.Recorder(model, own["positions"], own["spans"], capture=capture,
+                                              replace=replace) as r:
+            logits = model(input_ids=x, use_cache=False, logits_to_keep=n_answer + 1).logits[0, :n_answer]
+        lp = torch.log_softmax(logits.float().cpu(), -1)
+        row, top = lp[j], int(lp[j].argmax())
+        mass = [r.attn[(la, passes)][0] for la in loop if (la, passes) in r.attn]  # [heads, spans] each
+        on = sum(float(x[:, 1:1 + f["n_lines"]].sum()) for x in mass)
+        out = {"passes": passes, "lp_f": float(row[first_f]), "lp_g": float(row[first_g]),
+               "lp_answer": float(lp[torch.arange(n_answer), torch.tensor(own["answer_ids"])].sum()),
+               "top": "f" if top == first_f else "g" if top == first_g else "other",
+               "share_f": sum(float(x[:, line_f].sum()) for x in mass) / max(on, 1e-12),
+               "share_g": sum(float(x[:, line_g].sum()) for x in mass) / max(on, 1e-12)}
+        del logits
+        T._release(device)
+        return out, r.messages
+
+    keys = {(i, p) for i in range(n_loop) for p in (2, 3)}
+    res = {"meta": {**f, "moved_to": line_g, "moved_corrected": moved["corrected"], "n_prompt": own["n_prompt"]}}
+    res["twin3"], messages = run(twin["ids"], 3, capture=keys)
+    for name, (passes, patched) in PATCHES.items():
+        swap = {k: v for k, v in messages.items() if k[1] in patched}
+        res[name] = run(own["ids"], passes, replace=swap)[0]
+    del messages
+    T.set_passes(model.config, MAX_PASSES)
+    return res
+
+
+def patch_rows(results: dict[str, dict], groups: dict[str, str]) -> list[dict]:
+    """One row a condition and group: means of each readout, and for the patched
+    runs the change from the unpatched run at the same pass count."""
+    base = {"p2": "own2", "p3": "own3"}
+    cells = defaultdict(list)
+    for item_id, res in results.items():
+        for name in ("twin3", *PATCHES):
+            r = dict(res[name])
+            if name in base:
+                b = res[base[name]]
+                r |= {f"d_{k}": r[k] - b[k] for k in ("lp_f", "lp_g", "lp_answer", "share_f", "share_g")}
+            for g in (groups[item_id], "all"):
+                cells[(name, g)].append(r)
+    order = ["twin3", *PATCHES]
+    rows = []
+    for (name, g), rs in sorted(cells.items(), key=lambda kv: (kv[0][1], order.index(kv[0][0]))):
+        keys = [k for k in rs[0] if k not in ("passes", "top")]
+        rows.append({"condition": name, "group": g, "items": len(rs), "passes": rs[0]["passes"],
+                     **{k: round(_mean([r[k] for r in rs]), 4) for k in keys},
+                     **{f"top_{t}": round(_mean([int(r["top"] == t) for r in rs]), 4) for t in ("f", "g", "other")}})
+    return rows
+
+
+def patch(args) -> None:
+    """Do the messages carry where the fault is? For each picked sheet, a twin
+    sheet differing only in two printed results moves the fault from line f to
+    line g. The twin runs at 3 passes and its messages are kept; the sheet then
+    runs at 2 passes with pass 2's messages from the twin (what the twin's pass 1
+    sent), and at 3 passes with pass 3's (what its pass 2 sent). Each run is set
+    against the sheet's own run at that pass count: if the messages say where the
+    fault is, patching moves the answer's first digits and attention from f to g."""
+    from transformers import AutoTokenizer
+
+    run_dir = Path(args.run)
+    card = json.loads((run_dir / "runcard.json").read_text())
+    cfg = yaml.safe_load(Path(card["config"]["source"]).read_text())
+    entry = next(e for e in cfg["banks"] if e["name"] == card["config"]["entry"])
+    chosen = [c for c in card["config"]["items"] if c["group"] in args.groups.split(",")]
+    recs = {r["item"]["item_id"]: r for r in sweep.select_items(entry, cfg["seed_base"])}
+    mc = {**card["config"]["model"], "passes": MAX_PASSES, "device": args.device}
+    if args.cache_gib is not None:
+        mc["expert_cache_gib"] = args.cache_gib
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    runcard.write(out / "runcard.json", kind="interp_patch", passes=MAX_PASSES, seed=cfg["seed_base"],
+                  config={"model": mc, "from": str(run_dir), "groups": args.groups, "patches": PATCHES,
+                          "items": chosen})
+    tok = AutoTokenizer.from_pretrained(mc["id"], revision=mc.get("revision"))
+    model = T.load_model(mc).to(args.device).eval()
+    meta, t0, results = prompt.model_meta(), time.time(), {}
+    for n, c in enumerate(chosen):
+        path = out / (c["item_id"].replace("/", "__") + ".json")
+        if not path.exists():
+            res = patch_one(model, tok, recs[c["item_id"]], meta, args.device)
+            path.write_text(json.dumps(res) + "\n")
+            if res is not None:
+                print(f"{n + 1}/{len(chosen)} {c['group']} fault {res['meta']['fault_line']} -> "
+                      f"{res['meta']['moved_to']}: " + "; ".join(
+                          f"{k} f {res[k]['lp_f']:.2f} g {res[k]['lp_g']:.2f}" for k in ("twin3", *PATCHES))
+                      + f"; {time.time() - t0:.0f} s", flush=True)
+        res = json.loads(path.read_text())
+        if res is not None:
+            results[c["item_id"]] = res
+    groups = {c["item_id"]: c["group"] for c in chosen}
+    report_dir = Path(args.report_out)
+    report_dir.mkdir(parents=True, exist_ok=True)
+    _write(report_dir / "patch.csv", patch_rows(results, groups))
+    print(f"{len(results)} of {len(chosen)} sheets patched; table in {report_dir / 'patch.csv'}")
 
 
 def collect(args) -> None:
@@ -367,8 +555,15 @@ def main() -> None:
     r = sub.add_parser("report")
     r.add_argument("--run", default="runs/interp_pilot")
     r.add_argument("--out", default="results/interp_pilot")
+    q = sub.add_parser("patch")
+    q.add_argument("--run", default="runs/interp_pilot", help="a collect run: its model and items")
+    q.add_argument("--out", default="runs/interp_patch")
+    q.add_argument("--report-out", default="results/interp_pilot")
+    q.add_argument("--groups", default="gain3,gain5")
+    q.add_argument("--device", default="mps")
+    q.add_argument("--cache-gib", type=float, default=None)
     args = ap.parse_args()
-    {"collect": collect, "report": report}[args.cmd](args)
+    {"collect": collect, "report": report, "patch": patch}[args.cmd](args)
 
 
 if __name__ == "__main__":

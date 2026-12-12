@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class CharTok:
     """A token a character: ids are code points, offsets exact."""
 
-    def __call__(self, text, return_offsets_mapping=False):
+    def __call__(self, text, return_offsets_mapping=False, add_special_tokens=True):
         out = {"input_ids": [ord(ch) for ch in text]}
         if return_offsets_mapping:
             out["offset_mapping"] = [(i, i + 1) for i in range(len(text))]
@@ -88,3 +88,37 @@ def test_one_item_end_to_end_on_the_tiny_model():
     assert all(abs(sum(v for k, v in d.items() if k.startswith("s")) - 1) < 1e-3 for d in depth)
     row = P.item_row(res, "gain3", rec["item"]["item_id"])
     assert {f"lp_p{p}" for p in range(1, 6)} <= set(row)
+
+
+def test_answer_kinds_name_what_the_first_digits_copy():
+    problem = "Line 1: 10 + 20 = 30\nLine 2: 40 + 50 = 70"  # line 2 is wrong: 90
+    res = {"meta": {"corrected": 90, "fault_line": 2},
+           "answer": {p: {"top": [(ord(d), -0.1)]} for p, d in zip((1, 2, 3, 4), "7395", strict=True)}}
+    assert P.answer_kinds(CharTok(), res, problem) == {1: "copy_fault", 2: "copy_other_line",
+                                                        3: "corrected", 4: "other"}
+
+
+def test_move_fault_moves_the_error_to_the_far_end():
+    problem = ("Sheet.\n\nLine 1: 503 + 753 = 1,256\nLine 2: 40 + 50 = 70\nLine 3: 1 + 2 = 3\n\n"
+               "Which line?")
+    moved = P.move_fault(problem)  # line 2 is 20 short; the far end from line 2 of 3 is line 1
+    assert moved == {"problem": problem.replace("= 1,256", "= 1,236").replace("= 70", "= 90"),
+                     "line": 1, "corrected": 1256, "printed": 1236}
+    assert P.move_fault(problem.replace("Line 3: 1 + 2", "Line 3: the result of line 1 + 2")) is None
+
+
+def test_patch_one_on_the_tiny_model():
+    cfg = yaml.safe_load((ROOT / "configs/depth_map.yaml").read_text())
+    tok = CharTok()
+    rec = next({**r, "shots": []} for r in sweep.select_items(cfg["banks"][0], cfg["seed_base"])
+               if r["rung_key"].endswith("@d0.25") and (m := P.move_fault(r["item"]["problem"]))
+               and P.digit_token(tok, m["corrected"]) != P.digit_token(tok, r["item"]["answer"]))
+    res = P.patch_one(looped(P.MAX_PASSES), tok, rec, prompt.model_meta(), "cpu")
+    assert set(res) == {"meta", "twin3", *P.PATCHES}
+    assert [res[k]["passes"] for k in P.PATCHES] == [2, 3, 2, 3]
+    assert res["p2"]["lp_f"] != res["own2"]["lp_f"]  # the twin's messages reach the answer
+    assert res["meta"]["moved_to"] != res["meta"]["fault_line"]
+    rows = P.patch_rows({"a": res}, {"a": "gain3"})
+    assert [(r["condition"], r["group"]) for r in rows][:5] == [("twin3", "all"), ("own2", "all"),
+                                                                 ("own3", "all"), ("p2", "all"), ("p3", "all")]
+    assert "d_lp_f" in rows[3] and "d_lp_f" not in rows[1]
