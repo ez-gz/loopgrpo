@@ -137,7 +137,7 @@ that C singles out, such as one loop layer's MLP on the task's distribution.
 | Stage | Where | Cost |
 |---|---|---|
 | Hooks, ablations and their tests | tiny random-weight model, CPU | free |
-| Pilot: A on a handful of sheets | this Mac, real model with packed experts | free; speed to be measured |
+| Pilot: A on a handful of sheets | real model with packed experts on a Mac: started on the 32 GB Mac, finished on the 64 GB Mac (the 32 GB one swaps while in use) | free; 6.5 min a sheet for all five pass counts, about 2 min for one 5-pass forward |
 | Collection for B and C, ~1,000 sheets at 5 passes | Modal (RTX PRO 6000, dense), or the 64 GB Mac after the screen | under $3 on Modal; free on the Mac |
 | D | after week-2 v2 adapters exist | free (CPU) |
 
