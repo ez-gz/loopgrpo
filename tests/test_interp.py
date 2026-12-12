@@ -1,0 +1,80 @@
+"""loopgrpo.interp on a tiny random-weight copy of the looped model: the
+recorder labels passes right, reads the messages as the module builds them,
+and swapping a pass's messages is an exact intervention."""
+import torch
+from test_prompt_step import looped
+
+from loopgrpo import interp
+
+T = 20
+SPANS = [(0, 5), (5, 12), (12, T)]
+
+
+def ids(seed: int) -> torch.Tensor:
+    return torch.randint(2, 200, (1, T), generator=torch.Generator().manual_seed(seed))
+
+
+def record(model, x, **kw):
+    with torch.no_grad(), interp.Recorder(model, positions=[T - 1], spans=SPANS, **kw) as rec:
+        logits = model(input_ids=x, use_cache=False).logits[0, -1]
+    return rec, logits
+
+
+def test_passes_are_counted_and_a_pass_never_looks_ahead():
+    """Pass k of a 5-pass run is the last pass of a k-pass run: passes only
+    look back, so a k-pass model's state can be read off a deeper run."""
+    model = looped(5).eval()
+    rec, _ = record(model, ids(0))
+    loop = list(interp.text_model(model).layers)[6:18]
+    assert len(loop) == 12 and {c for (i, c) in rec.resid if 6 <= i < 18} == {1, 2, 3, 4, 5}
+    assert {c for (i, c) in rec.resid if not 6 <= i < 18} == {1}
+    for k in (1, 3):
+        model.config.loop_num_passes = k
+        short, _ = record(model, ids(0))
+        assert torch.allclose(short.resid[(17, k)], rec.resid[(17, k)], atol=1e-5)
+
+
+def test_depth_weights_rebuild_the_modules_messages():
+    model = looped(3).eval()
+    lm = interp.text_model(model)
+    seen = []
+    h = lm.message_input.register_forward_hook(lambda m, a, o: seen.append((a, o)))
+    try:
+        with torch.no_grad():
+            model(input_ids=ids(1), use_cache=False)
+    finally:
+        h.remove()
+    assert len(seen) == 12 * 2  # each loop layer, in passes 2 and 3
+    for (block_states, partial, layer), out in seen[:3] + seen[-3:]:
+        w, stacked = interp.depth_weights(lm.message_input, block_states, partial, layer)
+        assert torch.allclose(w.sum(-1), torch.ones(()), atol=1e-5)
+        assert torch.allclose(torch.einsum("btms,btsh->btmh", w, stacked), out.float(), atol=1e-5)
+
+
+def test_swapping_a_passes_messages_is_exact():
+    model = looped(3).eval()
+    keys = {(layer, 2) for layer in range(12)}
+    a, a_logits = record(model, ids(2), capture=keys)
+    assert set(a.messages) == keys and set(a.depth) == {(layer, p) for layer in range(12) for p in (2, 3)}
+    _, same_logits = record(model, ids(2), replace=a.messages)
+    assert torch.equal(same_logits, a_logits)  # its own messages: nothing changes
+    b, b_logits = record(model, ids(3))
+    swapped, swapped_logits = record(model, ids(3), replace=a.messages)
+    assert not torch.allclose(swapped_logits, b_logits, atol=1e-4)
+    # pass 1 and everything before the loop are untouched; pass 2 on changes
+    assert torch.equal(swapped.resid[(17, 1)], b.resid[(17, 1)])
+    assert not torch.allclose(swapped.resid[(17, 2)], b.resid[(17, 2)], atol=1e-4)
+
+
+def test_routes_and_attention_mass():
+    model = looped(3).eval()
+    rec, _ = record(model, ids(4))
+    top_k, experts = model.config.num_experts_per_tok, model.config.n_routed_experts
+    routed = [k for k in rec.routes]
+    assert routed and all(rec.routes[k].shape == (1, top_k) for k in routed)
+    assert all(int(rec.routes[k].max()) < experts for k in routed)
+    assert {c for (i, c) in rec.routes if i == 6} == {1, 2, 3}
+    mass = rec.attn[(10, 2)]  # [positions, heads, spans]
+    assert mass.shape == (1, model.config.num_attention_heads, len(SPANS))
+    total = mass.sum(-1)  # the spans cover every key; what is missing went to the sink
+    assert bool(((total > 0) & (total <= 1 + 1e-5)).all())

@@ -1,0 +1,15 @@
+{
+  "items": 8,
+  "groups": {
+    "gain3": 3,
+    "never": 5
+  },
+  "greedy_agrees_with_llama_cpp": {
+    "1": 1.0,
+    "3": 0.875,
+    "5": 1.0
+  },
+  "max_loop_state_gap_vs_5_pass_run": 0.0,
+  "model": "thinkingmachines/TML-d24-varloop-research",
+  "git_sha": "6c35acc7f39b4c19a8310d9e6921f8c923c463b3"
+}
