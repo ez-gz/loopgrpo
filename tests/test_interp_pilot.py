@@ -107,13 +107,28 @@ def test_move_fault_moves_the_error_to_the_far_end():
     assert P.move_fault(problem.replace("Line 3: 1 + 2", "Line 3: the result of line 1 + 2")) is None
 
 
+def test_reslip_keeps_the_fault_and_flips_its_slip():
+    problem = ("Sheet.\n\nLine 1: 503 + 753 = 1,276\nLine 2: 40 + 50 = 90\nLine 3: 1 + 2 = 3\n\n"
+               "Which line?")
+    assert P.reslip(problem) == {"problem": problem.replace("= 1,276", "= 1,236"),
+                                 "line": 1, "corrected": 1256, "printed": 1236}
+    assert P.reslip(problem.replace("= 1,276", "= 1,956")) is None  # 2,512 - 1,956 = 556: a digit fewer
+    assert P.reslip(problem.replace("Line 3: 1 + 2", "Line 3: the result of line 1 + 2")) is None
+
+
 def test_patch_one_on_the_tiny_model():
     cfg = yaml.safe_load((ROOT / "configs/depth_map.yaml").read_text())
     tok = CharTok()
     rec = next({**r, "shots": []} for r in sweep.select_items(cfg["banks"][0], cfg["seed_base"])
                if r["rung_key"].endswith("@d0.25") and (m := P.move_fault(r["item"]["problem"]))
+               and P.reslip(r["item"]["problem"])
                and P.digit_token(tok, m["corrected"]) != P.digit_token(tok, r["item"]["answer"]))
-    res = P.patch_one(looped(P.MAX_PASSES), tok, rec, prompt.model_meta(), "cpu")
+    model = looped(P.MAX_PASSES)
+    res = P.patch_one(model, tok, rec, prompt.model_meta(), "cpu")
+    null = P.patch_one(model, tok, rec, prompt.model_meta(), "cpu", twin="null")
+    assert null["meta"]["moved_to"] == null["meta"]["fault_line"] == res["meta"]["fault_line"]
+    for own, k in [(o, k) for o in ("own2", "own3") for k in ("lp_f", "lp_answer", "share_f")]:
+        assert null[own][k] == res[own][k]  # same sheet, same unpatched runs; g is f in the control
     assert set(res) == {"meta", "twin3", *P.PATCHES}
     assert [res[k]["passes"] for k in P.PATCHES] == [2, 3, 2, 3]
     assert res["p2"]["lp_f"] != res["own2"]["lp_f"]  # the twin's messages reach the answer

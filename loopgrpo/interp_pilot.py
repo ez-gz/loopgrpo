@@ -365,23 +365,52 @@ def move_fault(problem: str) -> dict | None:
         return None
     out = problem
     for i, v in ((fi, f["corrected"]), (g, wrong)):
-        m = lines[i - 1]
-        out = out.replace(m[0], m[0][: m.start(5) - m.start()] + (f"{v:,}" if "," in m[5] else str(v)), 1)
+        out = _reprint(out, lines[i - 1], v)
     moved = sheet.fault(out)
     if (moved["fault_line"], moved["corrected"]) != (g, right):
         raise ValueError("moving the fault did not move it")
     return {"problem": out, "line": g, "corrected": right, "printed": wrong}
 
 
+def reslip(problem: str) -> dict | None:
+    """The control for `move_fault`: the same sheet with its faulty line f printed
+    wrong by the opposite slip (corrected minus f's error, not plus). The fault
+    and its corrected result stay; only f's wrong digits change. Slips never touch
+    the units digit, so the last digit stays too. Returns move_fault's fields with
+    line f; None for a sheet whose lines read each other, or when the opposite
+    slip changes f's digit count."""
+    lines = list(sheet._LINE.finditer(problem))
+    if any(sheet._REF.search(m[0]) for m in lines):
+        return None
+    f = sheet.fault(problem)
+    m = lines[f["fault_line"] - 1]
+    shown = int(m[5].replace(",", ""))
+    other = 2 * f["corrected"] - shown
+    if other <= 0 or len(str(other)) != len(str(shown)):
+        return None
+    out = _reprint(problem, m, other)
+    again = sheet.fault(out)
+    if (again["fault_line"], again["corrected"]) != (f["fault_line"], f["corrected"]):
+        raise ValueError("reslipping moved the fault")
+    return {"problem": out, "line": f["fault_line"], "corrected": f["corrected"], "printed": other}
+
+
+def _reprint(problem: str, m, v: int) -> str:
+    """`problem` with line match m's printed result set to v, in the line's format."""
+    return problem.replace(m[0], m[0][: m.start(5) - m.start()] + (f"{v:,}" if "," in m[5] else str(v)), 1)
+
+
+TWINS = {"move": move_fault, "null": reslip}
 PATCHES = {"own2": (2, ()), "own3": (3, ()), "p2": (2, (2,)), "p3": (3, (3,))}  # passes, passes patched
 
 
-def patch_one(model, tok, rec: dict, meta, device: str) -> dict | None:
-    """The fault-moving test for one sheet (module docstring of `patch`). None
-    when the twin sheet cannot be built or tokenises to another length."""
+def patch_one(model, tok, rec: dict, meta, device: str, twin: str = "move") -> dict | None:
+    """The fault-moving test for one sheet (module docstring of `patch`), or with
+    twin "null" its control. None when the twin sheet cannot be built or
+    tokenises to another length."""
     import torch
     item, lm = rec["item"], interp.text_model(model)
-    moved = move_fault(item["problem"])
+    moved = TWINS[twin](item["problem"])
     if moved is None:
         return None
     f = sheet.fault(item["problem"])
@@ -395,7 +424,7 @@ def patch_one(model, tok, rec: dict, meta, device: str) -> dict | None:
         return None
     j, n_answer = own["first_digit"], len(own["answer_ids"])
     first_f, first_g = digit_token(tok, f["corrected"]), digit_token(tok, moved["corrected"])
-    if first_f == first_g:
+    if first_f == first_g and moved["line"] != f["fault_line"]:
         return None
     n_loop = lm.config.loop_layer_index_end - lm.config.loop_layer_index_start
     loop = range(lm.config.loop_layer_index_start, lm.config.loop_layer_index_end)
@@ -461,7 +490,12 @@ def patch(args) -> None:
     runs at 2 passes with pass 2's messages from the twin (what the twin's pass 1
     sent), and at 3 passes with pass 3's (what its pass 2 sent). Each run is set
     against the sheet's own run at that pass count: if the messages say where the
-    fault is, patching moves the answer's first digits and attention from f to g."""
+    fault is, patching moves the answer's first digits and attention from f to g.
+
+    --twin null is the control: the twin keeps the fault on f with other wrong
+    digits shown (`reslip`). If the messages carry where the fault is and what it
+    should be, its messages leave the answer alone; if any foreign messages break
+    the answer, they break it too. Its table is patch_null.csv."""
     from transformers import AutoTokenizer
 
     run_dir = Path(args.run)
@@ -476,15 +510,15 @@ def patch(args) -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     runcard.write(out / "runcard.json", kind="interp_patch", passes=MAX_PASSES, seed=cfg["seed_base"],
-                  config={"model": mc, "from": str(run_dir), "groups": args.groups, "patches": PATCHES,
-                          "items": chosen})
+                  config={"model": mc, "from": str(run_dir), "groups": args.groups, "twin": args.twin,
+                          "patches": PATCHES, "items": chosen})
     tok = AutoTokenizer.from_pretrained(mc["id"], revision=mc.get("revision"))
     model = T.load_model(mc).to(args.device).eval()
     meta, t0, results = prompt.model_meta(), time.time(), {}
     for n, c in enumerate(chosen):
         path = out / (c["item_id"].replace("/", "__") + ".json")
         if not path.exists():
-            res = patch_one(model, tok, recs[c["item_id"]], meta, args.device)
+            res = patch_one(model, tok, recs[c["item_id"]], meta, args.device, twin=args.twin)
             path.write_text(json.dumps(res) + "\n")
             if res is not None:
                 print(f"{n + 1}/{len(chosen)} {c['group']} fault {res['meta']['fault_line']} -> "
@@ -497,8 +531,9 @@ def patch(args) -> None:
     groups = {c["item_id"]: c["group"] for c in chosen}
     report_dir = Path(args.report_out)
     report_dir.mkdir(parents=True, exist_ok=True)
-    _write(report_dir / "patch.csv", patch_rows(results, groups))
-    print(f"{len(results)} of {len(chosen)} sheets patched; table in {report_dir / 'patch.csv'}")
+    table = report_dir / ("patch.csv" if args.twin == "move" else f"patch_{args.twin}.csv")
+    _write(table, patch_rows(results, groups))
+    print(f"{len(results)} of {len(chosen)} sheets patched; table in {table}")
 
 
 def collect(args) -> None:
@@ -560,6 +595,7 @@ def main() -> None:
     q.add_argument("--out", default="runs/interp_patch")
     q.add_argument("--report-out", default="results/interp_pilot")
     q.add_argument("--groups", default="gain3,gain5")
+    q.add_argument("--twin", default="move", choices=sorted(TWINS), help="null: the control twin")
     q.add_argument("--device", default="mps")
     q.add_argument("--cache-gib", type=float, default=None)
     args = ap.parse_args()

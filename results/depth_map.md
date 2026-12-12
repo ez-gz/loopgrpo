@@ -9,6 +9,9 @@ whether `chain` enters training.
 - On `chain`, a state machine run for 1 to 8 steps, passes buy nothing at any step count.
   From 2 steps on it is at or below always giving the most common answer.
 - 5 passes still beat 3 by 4 to 11 points on sheets of 6 lines or more.
+- *Added 2026-12-12:* the gain sits mostly on faults in short multiplications. Faults in 4-digit
+  additions and subtractions gain under 10 points at any depth (see "By operation and operand
+  size").
 
 **Decisions:**
 - `chain` stays out of week 2.
@@ -76,6 +79,41 @@ Greedy accuracy %, by how far the faulty line is from the end.
 | 14+ lines | 4+ back | 144 | 0 | 21 | 31 |
 
 (14+ lines, 1 back: 12 items, 0 right at every depth.)
+
+## By operation and operand size (added 2026-12-12)
+
+Greedy accuracy %, noref and ref sheets together, cells of 20+ items. "Digits" gives the faulty
+line's operand lengths: 2×1 is a two-digit number times a one-digit number.
+
+| Fault | Digits | Items | 1 pass | 3 passes | 5 passes |
+|---|---|---|---|---|---|
+| × | 2×1 | 220 | 6 | 67 | 81 |
+| × | 3×1 | 51 | 24 | 67 | 75 |
+| × | 2×2 | 40 | 35 | 70 | 72 |
+| × | 4×1 | 41 | 7 | 29 | 41 |
+| + | 3×3 | 155 | 17 | 43 | 42 |
+| − | 3×3 | 120 | 22 | 31 | 40 |
+| + | 4×3 | 67 | 1 | 10 | 16 |
+| − | 4×3 | 40 | 8 | 12 | 18 |
+| + | 4×4 | 113 | 2 | 12 | 11 |
+| − | 4×4 | 83 | 1 | 6 | 7 |
+| − | 5×4 | 21 | 5 | 0 | 5 |
+
+- **Depth helps short multiplications most.** All four multiplication cells gain 34 to 75 points
+  from 1 to 5 passes. Addition and subtraction gain 6 to 25, and nothing past 3-digit operands.
+- **Both the operation and the operand size matter.** The bank pairs short multiplications with
+  long sums, so the two are not fully separable. At similar result lengths multiplication still
+  gains more: 2×2 gains 37 points against 3×3 sums' 22, and 4×1 gains 34 against 4×4 sums' 7.
+- **References are not the cause.** Noref sheets have none, and the gap is widest there. On
+  noref, × faults go 11 → 67 → 79% and ± faults 9 → 25 → 27%.
+- **The fault position still matters within each operation.** On 6–8 line noref sheets, ×
+  faults are right at 1 pass only on the last line. By 5 passes they reach 82–92% wherever they
+  sit. ± faults reach 42% on the last line and 4% four or more lines back.
+- **For week 2.** The reward signal at the deeper rungs comes almost entirely from × faults. A
+  ± fault on an 8+ line sheet is right ≤15% of the time at every depth. H1 and H2 should be
+  reported by fault operation too, or the gain is averaged against items that cannot move.
+
+Script: `scripts/depth_map_report.py` (the operation table).
 
 ## chain
 
