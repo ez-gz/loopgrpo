@@ -1,0 +1,9 @@
+p1: 10/16 items, 80 new samples, 27s
+p1: 16/16 items, 128 new samples, 42s
+p3: 10/16 items, 80 new samples, 57s
+p3: 16/16 items, 128 new samples, 89s
+p5: 10/16 items, 80 new samples, 85s
+p5: 16/16 items, 128 new samples, 131s
+384 samples -> runs/week2_screen_smoke/Q8_0/results/sweep_summary.csv (48 cells)
+48 item rows -> runs/week2_screen_smoke/Q8_0/results/items.csv
+done: runs/week2_screen_smoke/Q8_0/results/sweep_summary.csv
