@@ -78,3 +78,26 @@ def test_routes_and_attention_mass():
     assert mass.shape == (1, model.config.num_attention_heads, len(SPANS))
     total = mass.sum(-1)  # the spans cover every key; what is missing went to the sink
     assert bool(((total > 0) & (total <= 1 + 1e-5)).all())
+
+
+def test_a_batch_of_splices_matches_its_single_runs():
+    """rows=True keeps each run of a batch apart, and a function replacement
+    sees the layer's own messages: splicing a donor in everywhere is the whole
+    swap, splicing nowhere is no swap, and a batch row equals its single run."""
+    model = looped(3).eval()
+    keys = {(layer, 3) for layer in range(12)}
+    donor, _ = record(model, ids(5), capture=keys)
+    _, own_logits = record(model, ids(6))
+    _, swapped_logits = record(model, ids(6), replace=donor.messages)
+    half = torch.zeros(1, T, 4, 1, dtype=torch.bool)
+    half[:, : T // 2] = True
+    masks = torch.stack([torch.zeros_like(half[0]), torch.ones_like(half[0]), half[0]])  # [3, T, 4, 1]
+    splice = {k: (lambda out, m=donor.messages[k]: torch.where(masks, m.to(out), out)) for k in keys}
+    x = ids(6).repeat(3, 1)
+    with torch.no_grad(), interp.Recorder(model, positions=[T - 1], spans=SPANS, replace=splice, rows=True) as rec:
+        logits = model(input_ids=x, use_cache=False).logits[:, -1]
+    assert torch.allclose(logits[0], own_logits, atol=1e-4)
+    assert torch.allclose(logits[1], swapped_logits, atol=1e-4)
+    assert not torch.allclose(logits[2], logits[0], atol=1e-4) and not torch.allclose(logits[2], logits[1], atol=1e-4)
+    assert rec.attn[(10, 3)].shape == (3, 1, model.config.num_attention_heads, len(SPANS))
+    assert rec.resid[(17, 3)].shape[:2] == (3, 1) and rec.routes[(10, 3)].shape[:2] == (3, 1)

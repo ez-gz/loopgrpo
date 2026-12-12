@@ -4,6 +4,7 @@ import csv
 import math
 from pathlib import Path
 
+import torch
 import yaml
 from test_prompt_step import looped
 
@@ -140,3 +141,40 @@ def test_patch_one_on_the_tiny_model():
     items = P.patch_items({"a": res}, {"a": "gain3"})
     assert [r["condition"] for r in items] == ["twin3", *P.PATCHES]
     assert items[3]["lp_f"] == round(res["p2"]["lp_f"], 4) and items[3]["top"] == res["p2"]["top"]
+
+
+def test_splice_regions_partition_the_tokens_and_a_batch_matches_the_patch_test():
+    cfg = yaml.safe_load((ROOT / "configs/depth_map.yaml").read_text())
+    tok = CharTok()
+    rec = next({**r, "shots": []} for r in sweep.select_items(cfg["banks"][0], cfg["seed_base"])
+               if r["rung_key"].endswith("@d0.25") and (m := P.move_fault(r["item"]["problem"]))
+               and P.digit_token(tok, m["corrected"]) != P.digit_token(tok, r["item"]["answer"]))
+    ctx = P._twin(tok, rec, prompt.model_meta(), "move")
+    masks = [P.splice_mask(r, ctx, 12)[0][:, 0] for r in P.REGIONS]
+    assert torch.equal(torch.stack(masks).sum(0), torch.ones(len(ctx["own"]["ids"]), dtype=torch.long))
+    rest, not_rest = P.splice_mask("rest", ctx, 12)[0], P.splice_mask("not_rest", ctx, 12)[0]
+    assert torch.equal(rest, ~not_rest)
+    q_b2, layers = P.splice_mask("f+g:q@b2", ctx, 12)
+    assert layers == set(range(6, 12)) and q_b2[:, 0].any() and not q_b2[:, 1:].any()
+    assert P.splice_mask("all@1+7", ctx, 12)[1] == {1, 7}
+
+    model = looped(P.MAX_PASSES)
+    whole = P.patch_one(model, tok, rec, prompt.model_meta(), "cpu")
+    specs = ["none", "all", "f", "rest", "all:q", "all@b1"]
+    res = P.splice_one(model, tok, rec, prompt.model_meta(), "cpu", specs, passes=3, batch=4)
+    assert set(res) == {"meta", "twin", *specs}
+    for k in ("lp_f", "lp_g", "share_f"):
+        assert abs(res["none"][k] - whole["own3"][k]) < 1e-3 and abs(res["all"][k] - whole["p3"][k]) < 1e-3
+        assert abs(res["twin"][k] - whole["twin3"][k]) < 1e-3
+
+
+
+def test_splice_rows_give_the_share_of_the_whole_swap():
+    def run(lp_f, lp_g, top):
+        return {"lp_f": lp_f, "lp_g": lp_g, "share_f": 0.5, "share_g": 0.1, "top": top}
+    res = {"none": run(-0.1, -9.0, "f"), "all": run(-8.1, -1.0, "g"), "f": run(-4.1, -9.0, "other")}
+    small = {"none": run(-0.1, -9.0, "f"), "all": run(-1.1, -8.5, "f"), "f": run(-0.1, -9.0, "f")}
+    rows = {r["splice"]: r for r in P.splice_rows({"a": res, "b": small}, ["none", "all", "f"], 2.0)}
+    assert (rows["none"]["frac_f"], rows["all"]["frac_f"], rows["f"]["frac_f"]) == (0, 1, 0.5)
+    assert rows["f"]["frac_g"] == 0 and rows["f"]["n_f"] == 1  # sheet b's swap moved too little to count
+    assert rows["f"]["agree_all"] == 0.5 and rows["f"]["items"] == 2
