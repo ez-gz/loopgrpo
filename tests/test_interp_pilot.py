@@ -137,3 +137,6 @@ def test_patch_one_on_the_tiny_model():
     assert [(r["condition"], r["group"]) for r in rows][:5] == [("twin3", "all"), ("own2", "all"),
                                                                  ("own3", "all"), ("p2", "all"), ("p3", "all")]
     assert "d_lp_f" in rows[3] and "d_lp_f" not in rows[1]
+    items = P.patch_items({"a": res}, {"a": "gain3"})
+    assert [r["condition"] for r in items] == ["twin3", *P.PATCHES]
+    assert items[3]["lp_f"] == round(res["p2"]["lp_f"], 4) and items[3]["top"] == res["p2"]["top"]

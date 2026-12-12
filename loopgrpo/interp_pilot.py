@@ -483,6 +483,15 @@ def patch_rows(results: dict[str, dict], groups: dict[str, str]) -> list[dict]:
     return rows
 
 
+def patch_items(results: dict[str, dict], groups: dict[str, str]) -> list[dict]:
+    """One row a sheet and condition, for reading each patched run against the
+    twin's own answer (twin3) rather than only the means."""
+    return [{"item_id": item_id, "group": groups[item_id], "fault_line": res["meta"]["fault_line"],
+             "moved_to": res["meta"]["moved_to"], "condition": name,
+             **{k: round(v, 4) if isinstance(v, float) else v for k, v in res[name].items()}}
+            for item_id, res in results.items() for name in ("twin3", *PATCHES)]
+
+
 def patch(args) -> None:
     """Do the messages carry where the fault is? For each picked sheet, a twin
     sheet differing only in two printed results moves the fault from line f to
@@ -513,11 +522,12 @@ def patch(args) -> None:
                   config={"model": mc, "from": str(run_dir), "groups": args.groups, "twin": args.twin,
                           "patches": PATCHES, "items": chosen})
     tok = AutoTokenizer.from_pretrained(mc["id"], revision=mc.get("revision"))
-    model = T.load_model(mc).to(args.device).eval()
-    meta, t0, results = prompt.model_meta(), time.time(), {}
+    model, meta, t0, results = None, prompt.model_meta(), time.time(), {}
     for n, c in enumerate(chosen):
         path = out / (c["item_id"].replace("/", "__") + ".json")
         if not path.exists():
+            if model is None:  # loaded only if a sheet is left to run
+                model = T.load_model(mc).to(args.device).eval()
             res = patch_one(model, tok, recs[c["item_id"]], meta, args.device, twin=args.twin)
             path.write_text(json.dumps(res) + "\n")
             if res is not None:
@@ -531,9 +541,10 @@ def patch(args) -> None:
     groups = {c["item_id"]: c["group"] for c in chosen}
     report_dir = Path(args.report_out)
     report_dir.mkdir(parents=True, exist_ok=True)
-    table = report_dir / ("patch.csv" if args.twin == "move" else f"patch_{args.twin}.csv")
-    _write(table, patch_rows(results, groups))
-    print(f"{len(results)} of {len(chosen)} sheets patched; table in {table}")
+    stem = "patch" if args.twin == "move" else f"patch_{args.twin}"
+    _write(report_dir / f"{stem}.csv", patch_rows(results, groups))
+    _write(report_dir / f"{stem}_items.csv", patch_items(results, groups))
+    print(f"{len(results)} of {len(chosen)} sheets patched; tables in {report_dir}/{stem}*.csv")
 
 
 def collect(args) -> None:
