@@ -56,7 +56,7 @@ def test_swapping_a_passes_messages_is_exact():
     keys = {(layer, 2) for layer in range(12)}
     a, a_logits = record(model, ids(2), capture=keys)
     assert set(a.messages) == keys and set(a.depth) == {(layer, p) for layer in range(12) for p in (2, 3)}
-    same, same_logits = record(model, ids(2), replace=a.messages)
+    _, same_logits = record(model, ids(2), replace=a.messages)
     assert torch.equal(same_logits, a_logits)  # its own messages: nothing changes
     b, b_logits = record(model, ids(3))
     swapped, swapped_logits = record(model, ids(3), replace=a.messages)
