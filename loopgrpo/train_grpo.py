@@ -384,6 +384,12 @@ def load_model(mc: dict):
     got = getattr(model.config.get_text_config(), "loop_num_passes", None)
     if mc.get("passes") is not None and got != mc["passes"]:
         raise SystemExit(f"model loaded at {got} passes, config asked for {mc['passes']}")
+    attention = mc.get("attention", "eager")
+    if attention == "flex":  # the fused kernel (flex_attn.py); results/flex_attn.md has the numbers
+        from . import flex_attn
+        flex_attn.install(model)
+    elif attention != "eager":
+        raise SystemExit(f"model.attention is eager or flex, not {attention!r}")
     return model
 
 
@@ -408,6 +414,8 @@ def _grpo_args(cfg: dict, out: Path, track: bool) -> dict:
     per_step = g["prompts_per_step"] * group
     if per_gen % micro or per_step % per_gen:
         raise SystemExit("micro_batch must divide a generation, and a generation the step")
+    if g.get("max_draws_per_step"):
+        raise SystemExit("grpo.max_draws_per_step (dynamic sampling) is train_prompt's; set it to 0 here")
     return {
         "output_dir": str(out / "trainer"), "run_name": cfg["name"], "seed": cfg["seed"],
         "learning_rate": g["learning_rate"], "lr_scheduler_type": "constant",

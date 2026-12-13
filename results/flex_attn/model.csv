@@ -1,0 +1,13 @@
+impl,passes,len,work,batch,seconds,peak_gib,gpu
+eager,3,1907,prefill,8,4.29,14.26,NVIDIA RTX PRO 6000 Blackwell Server Edition
+eager,3,1907,train,2,4.147,11.11,NVIDIA RTX PRO 6000 Blackwell Server Edition
+eager,3,1907,train,4,7.681,22.9,NVIDIA RTX PRO 6000 Blackwell Server Edition
+eager,3,2662,prefill,8,6.704,25.01,NVIDIA RTX PRO 6000 Blackwell Server Edition
+eager,3,2662,train,2,6.061,16.45,NVIDIA RTX PRO 6000 Blackwell Server Edition
+eager,3,2662,train,4,12.044,33.81,NVIDIA RTX PRO 6000 Blackwell Server Edition
+flex,3,1907,prefill,8,3.073,8.7,NVIDIA RTX PRO 6000 Blackwell Server Edition
+flex,3,1907,train,2,3.162,10.15,NVIDIA RTX PRO 6000 Blackwell Server Edition
+flex,3,1907,train,4,5.905,21.0,NVIDIA RTX PRO 6000 Blackwell Server Edition
+flex,3,2662,prefill,8,4.297,12.22,NVIDIA RTX PRO 6000 Blackwell Server Edition
+flex,3,2662,train,2,4.242,14.47,NVIDIA RTX PRO 6000 Blackwell Server Edition
+flex,3,2662,train,4,8.404,29.79,NVIDIA RTX PRO 6000 Blackwell Server Edition

@@ -74,7 +74,10 @@ image = (
     # the sealed banks are unpacked inside the image, as scripts/setup.sh does locally
     .run_commands("bash /repo/scripts/unpack_bench.sh", f"ln -s {RUNS_DIR} /repo/runs")
     .workdir("/repo")
-    .env({"PYTHONPATH": "/repo", "HF_HOME": HF_DIR, "HF_HUB_DISABLE_TELEMETRY": "1"})
+    # UV_NO_SYNC: a `uv run` in a job script would otherwise re-sync to the default groups
+    # and uninstall the train group (torch, peft) before the job starts.
+    .env({"PYTHONPATH": "/repo", "HF_HOME": HF_DIR, "HF_HUB_DISABLE_TELEMETRY": "1",
+          "UV_NO_SYNC": "1"})
 )
 app = modal.App("loopgrpo", image=image)
 hf_vol = modal.Volume.from_name(HF_VOLUME, create_if_missing=True)
