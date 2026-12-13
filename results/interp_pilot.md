@@ -17,8 +17,9 @@ experts packed, this 32 GB Mac's GPU). Free; no paid compute. Tables: `results/i
   prompt, not written at the faulty line. The sheet keeps copies of its old answer in later layers
   and at both the question's and the sheet's tokens, so a partial swap often moves nothing.
 - **Heads.** Five of the loop's 288 heads, the ones stage A saw turn onto the faulty line with
-  depth, carry about a third of the swap's effect on the answer. Five random heads of the same
-  layers carry almost none (33 sheets).
+  depth, carry about a third of the swap's effect on the answer, on 33 held-out sheets. Three of
+  them, in layer 17, carry most of that. Random heads of the same layers carry almost none, even
+  ones that also look at the faulty line.
 - **Depth map (eval design).** The gain is concentrated on short multiplications.
 
 ## Setup
@@ -425,13 +426,20 @@ chance averages 3.6). Do they carry the answer, or only look?
 - **Swap.** The splice's `h:LAYER.HEAD` specs swap in the twin's pass-3 output of the chosen heads,
   after the output gate and at every token. Messages and the prompt stay the sheet's own.
 - **Sheets.** The 33 sheets of stage 4. Shares are against the same whole message swap.
-- **Comparison.** Five heads drawn at random from the rest of layers 7 (two) and 17 (three), seed
-  20261213. Their stage-A lift at pass 3 averages 1.1. Also every one of the loop's 288 heads.
+- **Held out.** Stage A chose the five on the pilot's sheets; these 33 sheets leave those out.
+- **Comparisons.** Two draws of five heads at random from the rest of layers 7 (two) and 17 (three),
+  seed 20261213. Their stage-A lift at pass 3 averages 1.1 and 2.4: the second draw's three layer-17
+  heads look at the faulty line at 2.5–2.8 times chance. Also the five split by layer, every head of
+  layers 7 and 17 (48), and every one of the loop's 288 heads.
 
 | heads swapped at pass 3, 33 six-line sheets | f share mean (median) | g share | top class | carries f's result (≥ 0.5) |
 |---|---|---|---|---|
 | **stage A's five** | **0.29 (0.31)** | **0.45** | **12 of 33** | **6 of 32** |
-| five random, same layers | 0.04 (0.00) | 0.10 | 4 | 0 |
+| their three in layer 17 | 0.23 (0.17) | 0.32 | 10 | 4 |
+| their two in layer 7 | −0.02 (0.00) | 0.00 | 3 | 0 |
+| five random, same layers (lift 1.1) | 0.04 (0.00) | 0.10 | 4 | 0 |
+| five random, same layers (lift 2.4) | 0.02 (0.00) | 0.04 | 3 | 0 |
+| every head of layers 7 and 17 (48) | 0.45 (0.43) | 0.54 | 14 | 10 |
 | every loop head (288) | 1.15 (1.01) | 1.02 | 31 | 32 |
 | none (baseline) | 0 | 0 | 3 | 0 |
 
@@ -440,10 +448,18 @@ chance averages 3.6). Do they carry the answer, or only look?
       0.45 for g's. Against the twin's own run, it is 0.35 and 0.39.
     - The top class follows the whole swap on 12 of 33 sheets, against 3 with no swap.
     - They are 5 of the loop's 288 heads.
-21. **Five random heads of the same layers do almost nothing.** They give 0.04 (median 0.00) for f
-    and 0.10 for g, and the top class follows on 4 of 33. The five beat them on 30 of 32 sheets.
-    Stage A's attention lift picked out heads that carry the answer.
-22. **The five move the answer, not where the loop looks.** Of the loop layers' attention on the
+21. **Random heads of the same layers do almost nothing, even ones that look at the line.**
+    - The two draws give 0.04 and 0.02 for f, and 0.10 and 0.04 for g. The five beat them on 30
+      and 31 of 32 sheets.
+    - The second draw's layer-17 heads look at the faulty line at 2.5–2.8 times chance and still
+      carry nothing. Looking at the line is not enough.
+22. **Layer 17's three heads carry most of it; layer 7's two carry nothing alone.**
+    - Layer 17 heads 1, 2 and 8 give 0.23 (median 0.17) for f and 0.32 for g.
+    - Layer 7 heads 1 and 17 give −0.02 and 0.00 alone, but lift the five above the three: 0.29
+      and 0.45.
+23. **The five carry most of what their two layers carry.** All 48 heads of layers 7 and 17 give
+    0.45 for f and 0.54 for g. The five give about two thirds and five sixths of that.
+24. **The five move the answer, not where the loop looks.** Of the loop layers' attention on the
     sheet's lines at pass 3, 0.47 falls on line f with no swap and 0.46 with the five swapped. The
     whole message swap takes it to 0.09.
 
@@ -451,8 +467,8 @@ chance averages 3.6). Do they carry the answer, or only look?
 - A head's output at pass 3 depends on its prompt as well as on what the pass inherited. The twin's
   sheet has the fault on another line, so these swaps carry both. That is why every loop head
   together gives 1.15, past the message swap. The message swap carries only what is inherited.
-- One random draw so far. A second draw, the five split by layer, and every head of layers 7 and
-  17 are running on the 64 GB machine (`interp_heads2_d075`).
+- Both random draws come from layers 7 and 17 only. Heads in other loop layers were swapped only
+  all together.
 
 **What the splice says** (all four stages). The inter-pass channel that decides the answer:
 - is read in loop layers 6–11;
@@ -538,10 +554,10 @@ copies are overwritten: 3 of the 10 sheets need all of layers 6–11 at every to
 - **Splice stage 4, done** (findings 17–19). On 33 more six-line sheets, layers 6–8 still lead
   (0.46 against 0.38), so the 8-line difference is partly the rung. The pilot's 10 sheets
   undercounted the copy in layers 9–17 (0.23 there).
-- **Head swap, first half done** (stage 5, findings 20–22). Stage A's five heads carry about a
-  third of the swap; five random heads of the same layers carry almost none. Running on the 64 GB
-  machine (`interp_heads2_d075`): a second random draw, the five split by layer, and every head of
-  layers 7 and 17.
+- **Head swap, done** (stage 5, findings 20–24). Stage A's five heads carry about a third of the
+  swap, mostly layer 17's three; random heads of the same layers carry almost none.
+- **Next for heads.** What do layer 17 heads 1, 2 and 8 write? Read their output direction against
+  the probes' line verdict (`results/interp_probe.md`), and swap them on the 8-line rung.
 - **Known gap.** `scripts/guarded.sh` cannot see swap thrash: `kern.memorystatus_level` read 35%
   while swap was 11.5 of 12.3 GB. Long real-model runs on this Mac need it otherwise idle. A batch
   of 8 rows of ~810 tokens took it under its 20% floor; batch 4 stays above 25%.

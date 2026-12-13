@@ -1,8 +1,8 @@
 {
   "kind": "interp_splice",
-  "started_at": "2026-12-13T09:00:50-0800",
-  "git_sha": "47d08247d1ac0fb5948df5e826d586024e9cb3f8",
-  "git_dirty": true,
+  "started_at": "2026-12-13T10:10:45-0800",
+  "git_sha": "0dbc28082265622f1dc6708e34f9657b30db0b7c",
+  "git_dirty": false,
   "nocot_bench_sha": "84fad6bb0fcf5a24ae9a67c228180b2b31b1700a",
   "pins": {
     "NOCOT_BENCH_SHA": "84fad6bb0fcf5a24ae9a67c228180b2b31b1700a",
@@ -34,7 +34,11 @@
       "all",
       "h:7.1+7.17+17.1+17.2+17.8",
       "h:7.10+7.12+17.12+17.18+17.19",
-      "h:*"
+      "h:*",
+      "h:7.15+7.20+17.0+17.5+17.21",
+      "h:7.1+7.17",
+      "h:17.1+17.2+17.8",
+      "h:7.*+17.*"
     ],
     "min_effect": 2.0,
     "batch": 4,
