@@ -25,7 +25,9 @@ function of the layer's own messages that returns the ones to use: a splice.
 
 With `rows=True` every record keeps the batch dimension first ([batch,
 positions, ...]), for a batch of runs of one prompt under different
-replacements.
+replacements. `positions` may then be a list per row instead, for a batch of
+different prompts (right-padded: the model is causal, so padding cannot reach
+the positions read); attention spans are not read then.
 
 One forward, one prompt: the recorder counts calls, so it is built per forward.
 """
@@ -38,12 +40,17 @@ def text_model(model):
 
 
 class Recorder:
-    def __init__(self, model, positions: list[int], spans: list[tuple[int, int]] | None = None,
+    def __init__(self, model, positions: list, spans: list[tuple[int, int]] | None = None,
                  capture: set | None = None, replace: dict | None = None, rows: bool = False):
         self.lm = text_model(model)
         cfg = self.lm.config
         self.loop = range(cfg.loop_layer_index_start, cfg.loop_layer_index_end)
         self.positions, self.spans, self.rows = list(positions), spans, rows
+        self.index = None  # [rows, positions]: each row's own positions
+        if positions and isinstance(positions[0], (list, tuple)):
+            if not rows or spans is not None:
+                raise ValueError("positions per row need rows=True and no spans")
+            self.index = torch.tensor([list(p) for p in positions])
         self.capture, self.replace = set(capture or ()), dict(replace or {})
         self.resid, self.routes, self.attn, self.depth, self.messages = {}, {}, {}, {}, {}
         self.calls, self.message_calls, self.handles = {}, {}, []
@@ -73,8 +80,15 @@ class Recorder:
             self.batch = args[0].shape[0]
         return hook
 
+    def _take(self, t):
+        """t [batch, tokens, ...] at the positions read."""
+        if self.index is not None:
+            idx = self.index.to(t.device)
+            return t[torch.arange(len(idx), device=t.device)[:, None], idx]
+        return t[:, self.positions] if self.rows else t[0, self.positions]
+
     def _at(self, t):
-        return (t[:, self.positions] if self.rows else t[0, self.positions]).detach().float().cpu()
+        return self._take(t).detach().float().cpu()
 
     def _resid(self, i):
         def hook(module, args, out):
@@ -94,7 +108,7 @@ class Recorder:
     def _route(self, i):
         def hook(module, args, out):
             idx = out[2].reshape(self.batch, -1, out[2].shape[-1])  # [batch, tokens, top_k]
-            self.routes[self._key(i)] = (idx[:, self.positions] if self.rows else idx[0, self.positions]).cpu()
+            self.routes[self._key(i)] = self._take(idx).cpu()
         return hook
 
     def _message(self, module, args, kwargs, out):
