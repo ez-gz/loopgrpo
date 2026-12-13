@@ -14,6 +14,8 @@ with depth (results/depth_map/items.csv): wrong at 1 pass and right by 3
 
     python -m loopgrpo.interp_pilot collect --out runs/interp_pilot     # loads the model
     python -m loopgrpo.interp_pilot report --run runs/interp_pilot --out results/interp_pilot
+    python -m loopgrpo.interp_pilot patch     # the fault-moving test (and --twin null, its control)
+    python -m loopgrpo.interp_pilot splice    # which messages carry the fault's line (splice_mask)
 
 Tensors stay under runs/ (never committed); `report` writes CSVs and summary.json.
 """
@@ -404,12 +406,11 @@ TWINS = {"move": move_fault, "null": reslip}
 PATCHES = {"own2": (2, ()), "own3": (3, ()), "p2": (2, (2,)), "p3": (3, (3,))}  # passes, passes patched
 
 
-def patch_one(model, tok, rec: dict, meta, device: str, twin: str = "move") -> dict | None:
-    """The fault-moving test for one sheet (module docstring of `patch`), or with
-    twin "null" its control. None when the twin sheet cannot be built or
-    tokenises to another length."""
-    import torch
-    item, lm = rec["item"], interp.text_model(model)
+def _twin(tok, rec: dict, meta, twin: str) -> dict | None:
+    """A sheet's layout and its twin's, with the two first-digits tokens read.
+    None when the twin cannot be built, tokenises to another length, or (when it
+    moves the fault) its corrected result opens with the same token."""
+    item = rec["item"]
     moved = TWINS[twin](item["problem"])
     if moved is None:
         return None
@@ -419,42 +420,66 @@ def patch_one(model, tok, rec: dict, meta, device: str, twin: str = "move") -> d
         return prompt.render(env.build_messages({**item, "problem": problem}, rec["shots"]), meta)
 
     own = layout(tok, text(item["problem"]), item["problem"], str(item["answer"]))
-    twin = layout(tok, text(moved["problem"]), moved["problem"], str(item["answer"]))
-    if len(twin["ids"]) != len(own["ids"]) or twin["lines"] != own["lines"]:
+    tw = layout(tok, text(moved["problem"]), moved["problem"], str(item["answer"]))
+    if len(tw["ids"]) != len(own["ids"]) or tw["lines"] != own["lines"]:
         return None
-    j, n_answer = own["first_digit"], len(own["answer_ids"])
     first_f, first_g = digit_token(tok, f["corrected"]), digit_token(tok, moved["corrected"])
     if first_f == first_g and moved["line"] != f["fault_line"]:
         return None
-    n_loop = lm.config.loop_layer_index_end - lm.config.loop_layer_index_start
+    return {"fault": f, "moved": moved, "own": own, "twin": tw, "first_f": first_f, "first_g": first_g,
+            "meta": {**f, "moved_to": moved["line"], "moved_corrected": moved["corrected"],
+                     "n_prompt": own["n_prompt"]}}
+
+
+def _runs(model, ctx: dict, ids: list[int], passes: int, device: str, rows: int = 1,
+          capture=(), replace=None) -> tuple[list[dict], dict]:
+    """`rows` copies of `ids` in one forward at `passes` passes. Per row, at the
+    digit position: log P of f's and g's first-digits tokens and of the whole
+    answer, which of them is on top, and the loop layers' attention share on
+    lines f and g at the last pass. Also the messages captured."""
+    import torch
+    lm, own = interp.text_model(model), ctx["own"]
     loop = range(lm.config.loop_layer_index_start, lm.config.loop_layer_index_end)
-    line_f, line_g = f["fault_line"], moved["line"]
+    j, n_answer = own["first_digit"], len(own["answer_ids"])
+    line_f, line_g, n_lines = ctx["fault"]["fault_line"], ctx["moved"]["line"], ctx["fault"]["n_lines"]
+    T.set_passes(model.config, passes)
+    x = torch.tensor([ids] * rows, device=device)
+    with torch.no_grad(), interp.Recorder(model, own["positions"], own["spans"], capture=capture,
+                                          replace=replace, rows=True) as r:
+        logits = model(input_ids=x, use_cache=False, logits_to_keep=n_answer + 1).logits[:, :n_answer]
+    lp = torch.log_softmax(logits.float().cpu(), -1)  # [rows, n_answer, vocab]
+    target = torch.tensor(own["answer_ids"])
+    out = []
+    for b in range(rows):
+        row, top = lp[b, j], int(lp[b, j].argmax())
+        mass = [r.attn[(la, passes)][b, 0] for la in loop if (la, passes) in r.attn]  # [heads, spans] each
+        on = sum(float(m[:, 1:1 + n_lines].sum()) for m in mass)
+        out.append({"passes": passes, "lp_f": float(row[ctx["first_f"]]), "lp_g": float(row[ctx["first_g"]]),
+                    "lp_answer": float(lp[b, torch.arange(n_answer), target].sum()),
+                    "top": "f" if top == ctx["first_f"] else "g" if top == ctx["first_g"] else "other",
+                    "share_f": sum(float(m[:, line_f].sum()) for m in mass) / max(on, 1e-12),
+                    "share_g": sum(float(m[:, line_g].sum()) for m in mass) / max(on, 1e-12)})
+    del logits
+    T._release(device)
+    return out, r.messages
 
-    def run(ids, passes, capture=(), replace=None):
-        T.set_passes(model.config, passes)
-        x = torch.tensor([ids], device=device)
-        with torch.no_grad(), interp.Recorder(model, own["positions"], own["spans"], capture=capture,
-                                              replace=replace) as r:
-            logits = model(input_ids=x, use_cache=False, logits_to_keep=n_answer + 1).logits[0, :n_answer]
-        lp = torch.log_softmax(logits.float().cpu(), -1)
-        row, top = lp[j], int(lp[j].argmax())
-        mass = [r.attn[(la, passes)][0] for la in loop if (la, passes) in r.attn]  # [heads, spans] each
-        on = sum(float(x[:, 1:1 + f["n_lines"]].sum()) for x in mass)
-        out = {"passes": passes, "lp_f": float(row[first_f]), "lp_g": float(row[first_g]),
-               "lp_answer": float(lp[torch.arange(n_answer), torch.tensor(own["answer_ids"])].sum()),
-               "top": "f" if top == first_f else "g" if top == first_g else "other",
-               "share_f": sum(float(x[:, line_f].sum()) for x in mass) / max(on, 1e-12),
-               "share_g": sum(float(x[:, line_g].sum()) for x in mass) / max(on, 1e-12)}
-        del logits
-        T._release(device)
-        return out, r.messages
 
+def patch_one(model, tok, rec: dict, meta, device: str, twin: str = "move") -> dict | None:
+    """The fault-moving test for one sheet (module docstring of `patch`), or with
+    twin "null" its control. None when the twin sheet cannot be built or
+    tokenises to another length."""
+    ctx = _twin(tok, rec, meta, twin)
+    if ctx is None:
+        return None
+    lm = interp.text_model(model)
+    n_loop = lm.config.loop_layer_index_end - lm.config.loop_layer_index_start
     keys = {(i, p) for i in range(n_loop) for p in (2, 3)}
-    res = {"meta": {**f, "moved_to": line_g, "moved_corrected": moved["corrected"], "n_prompt": own["n_prompt"]}}
-    res["twin3"], messages = run(twin["ids"], 3, capture=keys)
+    res = {"meta": ctx["meta"]}
+    twin_out, messages = _runs(model, ctx, ctx["twin"]["ids"], 3, device, capture=keys)
+    res["twin3"] = twin_out[0]
     for name, (passes, patched) in PATCHES.items():
         swap = {k: v for k, v in messages.items() if k[1] in patched}
-        res[name] = run(own["ids"], passes, replace=swap)[0]
+        res[name] = _runs(model, ctx, ctx["own"]["ids"], passes, device, replace=swap)[0][0]
     del messages
     T.set_passes(model.config, MAX_PASSES)
     return res
@@ -548,6 +573,162 @@ def patch(args) -> None:
     print(f"{len(results)} of {len(chosen)} sheets patched; tables in {report_dir}/{stem}*.csv")
 
 
+# ---------------------------------------------------------------- splice: where in the messages is "which line"?
+
+REGIONS = ("before", "f", "g", "other", "rest")  # instruction, faulty line, line g, other lines, after the sheet
+SPLICES = ("none", "all", "f", "g", "f+g", "other", "rest", "before", "not_rest", "not_f+g",
+           "all:q", "all:k", "all:v", "all:mlp", "all@b1", "all@b2")
+
+
+def splice_mask(spec: str, ctx: dict, n_loop: int):
+    """The [tokens, 4] mask of the messages a splice takes from the twin, and the
+    loop layers (0-based within the loop) it covers.
+
+    spec is REGIONS[:SLOTS][@LAYERS]. REGIONS: all, none, region names joined by
+    +, or not_ and names. SLOTS: q, k, v, mlp joined by + (default all). LAYERS:
+    b1 (the loop's first block), b2 (its second), or loop indices joined by +
+    (default all). "rest" is everything after the sheet's last line: the
+    question, the answer prefix and the digit position."""
+    import torch
+    head, _, layers = spec.partition("@")
+    regions, _, slots = head.partition(":")
+    lines, n = ctx["own"]["lines"], len(ctx["own"]["ids"])
+    region = torch.zeros(n, dtype=torch.long)
+    region[lines[0][0]:lines[-1][1]] = REGIONS.index("other")
+    region[lines[-1][1]:] = REGIONS.index("rest")
+    region[slice(*lines[ctx["fault"]["fault_line"] - 1])] = REGIONS.index("f")
+    region[slice(*lines[ctx["moved"]["line"] - 1])] = REGIONS.index("g")
+    names = {"all": set(REGIONS), "none": set()}.get(regions, set(regions.removeprefix("not_").split("+")))
+    names = set(REGIONS) - names if regions.startswith("not_") else names
+    picked = slots.split("+") if slots else list(MESSAGES)
+    if names - set(REGIONS) or set(picked) - set(MESSAGES):
+        raise ValueError(f"unknown region or slot in splice {spec!r}")
+    tokens = torch.tensor([REGIONS[int(r)] in names for r in region])
+    mask = tokens[:, None] & torch.tensor([s in picked for s in MESSAGES])[None, :]
+    half = n_loop // 2
+    covered = {"": range(n_loop), "b1": range(half), "b2": range(half, n_loop)}.get(layers)
+    return mask, set(covered if covered is not None else (int(i) for i in layers.split("+")))
+
+
+def splice_one(model, tok, rec: dict, meta, device: str, specs: list[str], passes: int = 3,
+               batch: int = 8) -> dict | None:
+    """The fault-moving twin's pass-`passes` messages, spliced into the sheet only
+    where each spec says (`splice_mask`), the rest the sheet's own. Passes before
+    are not patched, so the sheet's own messages are what the layer computes:
+    each splice is a mask applied in the hook, and `batch` splices share one
+    forward. None when the twin cannot be built (`_twin`)."""
+    import torch
+    ctx = _twin(tok, rec, meta, "move")
+    if ctx is None:
+        return None
+    lm = interp.text_model(model)
+    n_loop = lm.config.loop_layer_index_end - lm.config.loop_layer_index_start
+    keys = {(i, passes) for i in range(n_loop)}
+    twin_out, messages = _runs(model, ctx, ctx["twin"]["ids"], passes, device, capture=keys)
+    masks = {s: splice_mask(s, ctx, n_loop) for s in specs}
+    res = {"meta": ctx["meta"], "twin": twin_out[0]}
+    for at in range(0, len(specs), batch):
+        chunk = specs[at:at + batch]
+        replace = {}
+        for i, p in keys:
+            m = torch.stack([masks[s][0] if i in masks[s][1] else torch.zeros_like(masks[s][0])
+                             for s in chunk])[..., None]  # [rows, tokens, 4, 1]
+            replace[(i, p)] = (lambda out, m=m, d=messages[(i, p)]:
+                               torch.where(m.to(out.device), d.to(out.device, out.dtype), out))
+        rows = _runs(model, ctx, ctx["own"]["ids"], passes, device, rows=len(chunk), replace=replace)[0]
+        res |= dict(zip(chunk, rows, strict=True))
+    del messages
+    T.set_passes(model.config, MAX_PASSES)
+    return res
+
+
+def splice_rows(results: dict[str, dict], specs: list[str], min_effect: float) -> list[dict]:
+    """One row a splice: mean readouts, and the share of the whole swap's effect
+    it reproduces. frac_f: (lp_f under the splice - unspliced) / (whole swap -
+    unspliced), over sheets where the whole swap moves lp_f by min_effect or
+    more; frac_g likewise. agree_all: how often its top answer is the whole
+    swap's."""
+    rows = []
+    for s in specs:
+        rs = [res for res in results.values() if s in res]
+        row = {"splice": s, "items": len(rs)}
+        def r(x, n):
+            return None if x is None else round(x, n)
+
+        for k in ("lp_f", "lp_g", "share_f", "share_g"):
+            row[k] = r(_mean([res[s][k] for res in rs]), 4)
+        for k in ("lp_f", "lp_g"):
+            fr = [(res[s][k] - res["none"][k]) / (res["all"][k] - res["none"][k]) for res in rs
+                  if abs(res["all"][k] - res["none"][k]) >= max(min_effect, 1e-6)]
+            row[f"frac_{k[3:]}"] = r(_mean(fr), 3)
+            row[f"frac_{k[3:]}_median"] = r(sorted(fr)[len(fr) // 2], 3) if fr else None
+            row[f"n_{k[3:]}"] = len(fr)
+        row["agree_all"] = r(_mean([int(res[s]["top"] == res["all"]["top"]) for res in rs]), 3)
+        rows.append(row)
+    return rows
+
+
+def splice(args) -> None:
+    """Where in the messages is "which line"? Reruns the patch test's fault-moving
+    twin on the sheets where swapping all of pass `--passes`'s messages moved the
+    answer by `--min-effect` nats or more (from the patch run), splicing in only
+    some messages (`splice_mask`). A sheet's JSON keeps every splice run on it;
+    asking for new splices runs only those."""
+    from transformers import AutoTokenizer
+
+    run_dir, patch_dir = Path(args.run), Path(args.patch)
+    card = json.loads((run_dir / "runcard.json").read_text())
+    cfg = yaml.safe_load(Path(card["config"]["source"]).read_text())
+    entry = next(e for e in cfg["banks"] if e["name"] == card["config"]["entry"])
+    recs = {r["item"]["item_id"]: r for r in sweep.select_items(entry, cfg["seed_base"])}
+    specs = list(dict.fromkeys(["none", "all", *args.specs.split(",")]))
+    own_key, swap_key = f"own{args.passes}", f"p{args.passes}"
+    chosen = []
+    for c in card["config"]["items"]:
+        path = patch_dir / (c["item_id"].replace("/", "__") + ".json")
+        res = json.loads(path.read_text()) if path.exists() else None
+        if res and max(abs(res[swap_key][k] - res[own_key][k]) for k in ("lp_f", "lp_g")) >= args.min_effect:
+            chosen.append(c)
+    mc = {**card["config"]["model"], "passes": MAX_PASSES, "device": args.device}
+    if args.cache_gib is not None:
+        mc["expert_cache_gib"] = args.cache_gib
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    tok = AutoTokenizer.from_pretrained(mc["id"], revision=mc.get("revision"))
+    model, meta, t0, results = None, prompt.model_meta(), time.time(), {}
+    for n, c in enumerate(chosen):
+        path = out / (c["item_id"].replace("/", "__") + ".json")
+        res = json.loads(path.read_text()) if path.exists() else {}
+        missing = [s for s in specs if s not in res]
+        if missing:
+            if model is None:  # only when a splice is left to run: a table rebuild keeps the run card
+                runcard.write(out / "runcard.json", kind="interp_splice", passes=args.passes,
+                              seed=cfg["seed_base"], config={"model": mc, "from": str(run_dir),
+                                                             "patch": str(patch_dir), "specs": specs,
+                                                             "min_effect": args.min_effect, "batch": args.batch,
+                                                             "items": chosen})
+                model = T.load_model(mc).to(args.device).eval()
+            new = splice_one(model, tok, recs[c["item_id"]], meta, args.device, missing, args.passes, args.batch)
+            if new is None:
+                continue
+            res |= new
+            path.write_text(json.dumps(res) + "\n")
+            print(f"{n + 1}/{len(chosen)} {c['group']} fault {res['meta']['fault_line']} -> "
+                  f"{res['meta']['moved_to']}: " + "; ".join(f"{s} f {res[s]['lp_f']:.2f} g {res[s]['lp_g']:.2f}"
+                                                            for s in dict.fromkeys(("none", "all", *missing[:4])) if s in res)
+                  + f"; {time.time() - t0:.0f} s", flush=True)
+        if res:
+            results[c["item_id"]] = res
+    report_dir = Path(args.report_out)
+    report_dir.mkdir(parents=True, exist_ok=True)
+    _write(report_dir / "splice.csv", splice_rows(results, specs, args.min_effect))
+    _write(report_dir / "splice_items.csv",
+           [{"item_id": i, "fault_line": res["meta"]["fault_line"], "moved_to": res["meta"]["moved_to"],
+             "splice": s, **{k: round(v, 4) if isinstance(v, float) else v for k, v in res[s].items()}}
+            for i, res in results.items() for s in ("twin", *specs) if s in res])
+    print(f"{len(results)} of {len(chosen)} sheets spliced; tables in {report_dir}/splice*.csv")
+
+
 def collect(args) -> None:
     import torch
     from transformers import AutoTokenizer
@@ -610,8 +791,19 @@ def main() -> None:
     q.add_argument("--twin", default="move", choices=sorted(TWINS), help="null: the control twin")
     q.add_argument("--device", default="mps")
     q.add_argument("--cache-gib", type=float, default=None)
+    s = sub.add_parser("splice")
+    s.add_argument("--run", default="runs/interp_pilot", help="a collect run: its model and items")
+    s.add_argument("--patch", default="runs/interp_patch", help="a patch run: which sheets the swap moved")
+    s.add_argument("--out", default="runs/interp_splice")
+    s.add_argument("--report-out", default="results/interp_pilot")
+    s.add_argument("--specs", default=",".join(SPLICES), help="splices, REGIONS[:SLOTS][@LAYERS] (splice_mask)")
+    s.add_argument("--passes", type=int, default=3, choices=[2, 3])
+    s.add_argument("--min-effect", type=float, default=2.0)
+    s.add_argument("--batch", type=int, default=4, help="8 took the 32 GB Mac under its memory floor")
+    s.add_argument("--device", default="mps")
+    s.add_argument("--cache-gib", type=float, default=None)
     args = ap.parse_args()
-    {"collect": collect, "report": report, "patch": patch}[args.cmd](args)
+    {"collect": collect, "report": report, "patch": patch, "splice": splice}[args.cmd](args)
 
 
 if __name__ == "__main__":
