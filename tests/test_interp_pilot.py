@@ -210,3 +210,20 @@ def test_splice_rows_give_the_share_of_the_whole_swap():
     assert (rows["none"]["frac_f"], rows["all"]["frac_f"], rows["f"]["frac_f"]) == (0, 1, 0.5)
     assert rows["f"]["frac_g"] == 0 and rows["f"]["n_f"] == 1  # sheet b's swap moved too little to count
     assert rows["f"]["agree_all"] == 0.5 and rows["f"]["items"] == 2
+
+
+def test_splice_will_not_mix_two_models_in_one_out_dir(tmp_path):
+    import argparse
+    import json
+    run, out = tmp_path / "run", tmp_path / "out"
+    run.mkdir()
+    out.mkdir()
+    (run / "runcard.json").write_text(json.dumps({"config": {
+        "source": str(ROOT / "configs/depth_map.yaml"), "entry": "recheck_v2_noref", "model": {"id": "x"},
+        "items": []}}))
+    (out / "runcard.json").write_text(json.dumps({"config": {"specs": ["none"]}}))  # a base-model run
+    args = argparse.Namespace(run=str(run), patch="", groups="gain3", out=str(out), report_out=str(tmp_path / "r"),
+                              specs="f", passes=3, min_effect=2.0, batch=4, device="cpu", cache_gib=None,
+                              adapter="runs/an_adapter")
+    with pytest.raises(SystemExit, match="another model"):
+        P.splice(args)
