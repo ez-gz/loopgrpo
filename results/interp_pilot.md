@@ -10,7 +10,10 @@ experts packed, this 32 GB Mac's GPU). Free; no paid compute. Tables: `results/i
 - **Causal test.** Swapping in a twin sheet's inter-pass messages makes the sheet give the twin's
   answer and look at the twin's faulty line. A control twin that keeps the fault leaves the answer
   alone. So the messages, not the prompt, carry where the fault is.
-- **Depth map.** It shows the gain is concentrated on short multiplications.
+- **Splice.** That conclusion enters through the messages into loop layers 6–11, using Q, K, V and
+  MLP together. It is spread over the prompt, not written at the faulty line. The question's
+  tokens carry where to look; the sheet's tokens carry what it finds (10 sheets, a lead).
+- **Depth map (eval design).** The gain is concentrated on short multiplications.
 
 ## Setup
 
@@ -164,6 +167,78 @@ in the messages": on these sheets at 3 passes, the inter-pass channel decides th
 prompt. Swapping in a different sheet's channel does nothing when that sheet concluded the same
 thing.
 
+## Where the line is written (splice)
+
+**The test** (`interp_pilot.py splice`; tables `splice.csv`, `splice_items.csv`; added 2026-12-12):
+- **Sheets.** The same fault-moving twins, swapped at pass 3. The test keeps the 10 gain sheets where
+  the whole swap moves log P(f's result) or log P(g's result) by at least 2 nats.
+- **A splice** takes the twin's pass-3 messages only at chosen tokens, message slots or loop layers.
+  Every other message stays the sheet's own. The token regions are:
+  - line f and line g;
+  - the sheet's other lines;
+  - "rest": the question after the sheet, the answer prefix and the digit position;
+  - "before": the instruction and the shots.
+- **The measure.** Share of the whole swap = (splice − own) / (whole swap − own), per sheet, on log
+  P(f's result) and on log P(g's result). 0 is no effect and 1 is the whole swap's effect. The g
+  share covers 9 sheets; on the 10th the whole swap moves log P(g) by under 2 nats. "Top class"
+  counts the sheets whose top first-digits class (f, g or neither) is the whole swap's.
+
+| 10 gain sheets, swap at pass 3 | share for f's result: mean (median) | share for g's result | top class as whole swap | attention share on f, g |
+|---|---|---|---|---|
+| own messages | 0 | 0 | 0 of 10 | 0.47, 0.08 |
+| whole swap | 1 | 1 | 10 of 10 | 0.05, 0.36 |
+| **messages into loop layers 6–11** | **0.70 (0.72)** | **0.84 (0.88)** | **9 of 10** | 0.08, 0.33 |
+| messages into loop layers 12–17 | 0.00 (0.00) | 0.14 (0.10) | 0 of 10 | 0.46, 0.09 |
+| one slot only: Q / K / V / MLP | 0.03 / 0.03 / 0.07 / 0.14 | −0.06 / 0.05 / 0.13 / 0.34 | 0 / 0 / 1 / 2 | |
+| line f only | 0.23 (0.03) | 0.31 (0.22) | 2 of 10 | 0.39, 0.09 |
+| line g only | 0.04 (0.00) | 0.08 (0.01) | 0 of 10 | 0.45, 0.09 |
+| lines f and g | 0.25 (0.04) | 0.47 (0.35) | 3 of 10 | 0.38, 0.11 |
+| other sheet lines | 0.12 (0.01) | 0.16 (0.08) | 1 of 10 | 0.49, 0.10 |
+| rest (question, answer prefix) | 0.34 (0.46) | 0.35 (0.21) | 3 of 10 | 0.16, 0.30 |
+| before (instruction, shots) | −0.01 (0.00) | −0.03 (−0.01) | 0 of 10 | 0.47, 0.08 |
+| everything but rest | 0.59 (0.85) | 0.83 (0.96) | 6 of 10 | 0.33, 0.16 |
+| everything but lines f and g | 0.59 (0.77) | 0.68 (0.57) | 6 of 10 | 0.10, 0.31 |
+
+6. **The first half of the loop reads it.**
+   - The twin's messages into loop layers 6–11 do most of the whole swap: 0.53 to 0.99 of it on 9
+     of 10 sheets. The top class matches on 9 of 10.
+   - Its messages into layers 12–17 do almost nothing (top class 0 of 10). Those layers work from
+     what layers 6–11 computed earlier in the same pass.
+7. **No single message slot carries it.**
+   - Q, K, V or MLP alone gives at most 0.14 of the swap for f's result and 0.34 for g's (MLP).
+     All four together give the whole.
+   - The four act jointly, not as one channel with three passengers.
+8. **It is not written at the faulty line.**
+   - The twin's messages on line f alone carry most of the swap on 2 sheets (0.62 and 0.92), some
+     on 2 (0.29 and 0.43) and none on 6.
+   - Line g alone carries none on 8 sheets (0.28 and 0.09 on the others). The instruction and
+     shots carry none.
+   - A large share needs most of the prompt: everything but the rest gives a median of 0.85.
+9. **Where the model looks and what it concludes ride on different tokens.**
+   - **Where it looks.** The rest tokens are where the question and answer are read from. Their
+     messages alone move attention on every sheet: the share on line f falls by 47% or more,
+     0.47 to 0.16 on average.
+     - On the 4 sheets where the whole swap makes g's result the top answer, attention on line g
+       rises to 0.34–0.55. The whole swap gives 0.42–0.69.
+     - On those 4 sheets the answer follows too: share 0.46 to 0.74.
+   - **What it concludes.** On the 6 sheets where the whole swap makes neither line's result the
+     top answer, the rest tokens move the answer on only 1 (0.93; line f alone also gives 0.92
+     there).
+     - The sheet's own tokens carry it there: everything but the rest gives 0.85 to 0.96 on 4 of
+       the 6.
+   - **Reading.** Moving the model onto line g changes where it looks, and that is written at the
+     question's tokens. Taking away f's answer without a new line changes what the sheet's tokens
+     say, and that is written on the sheet. With 4 sheets against 6, this is a lead, not a result.
+
+**What the splice says.** The inter-pass channel that decides the answer:
+- is read in the first half of the loop;
+- uses all four message types together;
+- is spread over the prompt rather than written at the faulty line.
+
+Where to look rides on the question's tokens, and what the lines amount to rides on the sheet's own
+tokens. Stage 2 (queued) splits layers 6–11 one at a time, drops one slot at a time from the whole
+swap, and splits rest from sheet within layers 6–11.
+
 ## The operation behind the groups
 
 - **The groups split by operation.** All 6 never sheets have a faulty addition or subtraction; 9 of
@@ -180,15 +255,16 @@ thing.
   (stage B), not effect sizes.
 - **Attention is not use.**
   - The causal test shows the messages are used; no single head was ablated.
-  - The swap is whole-channel: every loop layer and token at once. Which layer, token or message
-    type (Q, K, V, MLP) carries the line is still open.
+  - The splice narrows the channel to the messages into loop layers 6–11, all four types together,
+    spread over the prompt. It tests what is enough, plus two complements; single layers and
+    leave-one-slot-out are in stage 2.
 - **"Copies a line" is approximate.** It compares the predicted first-digits token with each line's
   result written without commas. Those tokens are the whole number for results under 1,000.
 - **No neuron view.** "Neuron by neuron" is not the unit used here.
   - In a model this size, single neurons mix many features (superposition). The field reads heads,
     experts and directions instead (survey in the plan).
-  - Stage B probes directions (is this line wrong, which line, the corrected digits) on about 600
-    sheets.
+  - Stage B probes directions (is this line wrong, which line) on 128 sheets
+    (`loopgrpo/interp_probe.py`, results in `results/interp_probe.md`).
   - Stage D reads the trained adapters' weight changes once week-2 v2 has adapters.
 
 ## For the main research
@@ -199,24 +275,30 @@ thing.
   - The causal test backs this: the messages carry which line, and the answer follows them.
   - LoRA never touches the message gates or queries. So GRPO can change what gets written into the
     messages and how it is read, but not the channel's mixing.
-- **Report H1/H2 by fault operation.** Depth helps short multiplications, and 4-digit sums barely
-  move. An average over both hides the effect we train for. GRPO's signal at the deep rungs comes
-  almost only from × faults.
+- **Where to look for what GRPO changed.** The inherited conclusion enters through the messages
+  into loop layers 6–11 (splice). If GRPO raises depth gains by changing how the loop reads its
+  messages, stage D should find the adapters' weight changes concentrated in layers 6–11, not
+  12–17. That is a prediction to check, not a result.
 - **Wrong-line copies are where reward can move.** Most wrong answers copy another line's result,
   so that is where GRPO has signal to move.
 - **Extra passes also harden wrong picks.** Never sheets get *less* likely to be right from pass 3
   to 5, and one loses a right answer. A pass-5 policy could lose items a pass-3 policy gets.
 
+## For eval design (not a study finding)
+
+- **Balance or stratify by fault operation.** Depth helps short multiplications, and 4-digit sums
+  barely move (`results/depth_map.md`). An eval average over both hides the depth effect, and GRPO's
+  signal at the deep rungs comes almost only from × faults.
+
 ## Next
 
-- **Stage B (probes).** About 600 sheets at one 5-pass forward each: about 20 hours on a Mac, or
-  minutes on a GPU. It needs a 5-pass-only mode in `collect` and a probe fit.
-- **Narrow the swap.** Splice the twin's messages only at chosen tokens (line f, line g, the answer,
-  the rest) and message types, at pass 2 and pass 3. This shows where "which line" is written.
-  - It needs a position and slot mask in `Recorder.replace`.
-  - About 20 min a sheet on this Mac (estimate).
+- **Stage B (probes), running.** 128 sheets of the same rung, batched 4 to a forward: about 3 hours
+  on this Mac. Write-up in `results/interp_probe.md`.
+- **Splice stage 2, queued after it.** Loop layers 6–11 one at a time and in halves, the whole swap
+  with one slot left out, and rest against sheet within layers 6–11.
 - **Head ablation.** Resample-ablate layer 7 heads 1 and 17 and layer 17 heads 1, 2 and 8 at passes
   2–3 on the gain sheets. If they carry the search, gain3 sheets should stay wrong. This is cheap on
   the same 12 sheets.
 - **Known gap.** `scripts/guarded.sh` cannot see swap thrash: `kern.memorystatus_level` read 35%
-  while swap was 11.5 of 12.3 GB. Long real-model runs on this Mac need it otherwise idle.
+  while swap was 11.5 of 12.3 GB. Long real-model runs on this Mac need it otherwise idle. A batch
+  of 8 rows of ~810 tokens took it under its 20% floor; batch 4 stays above 25%.
