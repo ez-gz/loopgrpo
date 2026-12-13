@@ -71,3 +71,16 @@ def test_load_keeps_only_pass_counts_every_seed_has(tmp_path):
                 "".join(json.dumps({"item_id": i, "reward": 1}) + "\n" for i in GROUP))
     seeds = ws.load(tmp_path, {"rl1": ["s0", "s1"]}, set(GROUP))
     assert set(seeds) == {("rl1", 1)} and len(seeds[("rl1", 1)]) == 2
+
+
+def test_a_log_probability_metric_keeps_items_every_cell_has(tmp_path):
+    for d, k, missing in (("base", 3, "a0"), ("rl3", 3, "a1")):
+        (tmp_path / d).mkdir()
+        rows = [{"item_id": i, "reward": 1, "gold_first_lp": None if i == missing else -1.0 + (d == "rl3")}
+                for i in GROUP]
+        (tmp_path / d / f"tf_p{k}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    seeds = ws.load(tmp_path, {"base": ["base"], "rl3": ["rl3"]}, set(GROUP), "gold_first_lp")
+    assert len(seeds[("base", 3)][0]) == len(GROUP) - 1
+    _, rows = ws.summarize(seeds, GROUP, ["rung_a"], random.Random(0))
+    gain = next(r for r in rows if r["contrast"] == "gain rl3@3")
+    assert gain["n"] == len(POOL) - 2 and gain["value"] == pytest.approx(1.0)

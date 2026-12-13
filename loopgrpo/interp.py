@@ -28,6 +28,10 @@ its output projection reads, after the gate, [batch, tokens, heads * head_dim]
 with head h in columns h * head_dim .. (h + 1) * head_dim. Captured into
 `rec.messages` under the same key; replaced by a tensor or a function of it.
 
+Keys `("resid", layer, call)` replace a layer's output, the residual stream
+[batch, tokens, hidden], by a tensor or a function of it (steering); the
+records then read the replaced state.
+
 With `rows=True` every record keeps the batch dimension first ([batch,
 positions, ...]), for a batch of runs of one prompt under different
 replacements. `positions` may then be a list per row instead, for a batch of
@@ -100,7 +104,14 @@ class Recorder:
 
     def _resid(self, i):
         def hook(module, args, out):
-            self.resid[self._key(i)] = self._at(out[0] if isinstance(out, tuple) else out)
+            h, key = out[0] if isinstance(out, tuple) else out, ("resid", i, self.calls[i])
+            rep = self.replace.get(key)
+            if rep is not None:
+                h = rep(h) if callable(rep) else rep.to(h.device, h.dtype)
+            self.resid[self._key(i)] = self._at(h)
+            if rep is None:
+                return None
+            return (h, *out[1:]) if isinstance(out, tuple) else h
         return hook
 
     def _attn(self, i):

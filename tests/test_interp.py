@@ -146,3 +146,24 @@ def test_positions_per_row_read_a_padded_batch_of_prompts_like_single_runs():
         assert torch.equal(rec.routes[(10, 2)][n], one.routes[(10, 2)])
         assert torch.allclose(rec.depth[(9, 3)][n], one.depth[(9, 3)], atol=1e-4)
     assert rec.resid[(17, 3)].shape[:2] == (3, 2)
+
+
+def test_replacing_a_layers_output_steers_from_that_layer_and_pass_on():
+    """("resid", layer, call) replaces what the layer hands on: a function that
+    returns its input changes nothing; adding to one position at layer 10's
+    pass 2 leaves pass 1 and the layers before alone, moves the logits, and the
+    record reads the steered state."""
+    model = looped(3).eval()
+    own, own_logits = record(model, ids(6))
+    _, same = record(model, ids(6), replace={("resid", 10, 2): lambda h: h})
+    assert torch.equal(same, own_logits)
+    v = torch.randn(model.config.hidden_size)
+
+    def add(h):
+        h = h.clone()
+        h[:, T - 1] += v.to(h)
+        return h
+    steered, logits = record(model, ids(6), replace={("resid", 10, 2): add})
+    assert not torch.allclose(logits, own_logits, atol=1e-4)
+    assert torch.equal(steered.resid[(10, 1)], own.resid[(10, 1)]) and torch.equal(steered.resid[(9, 2)], own.resid[(9, 2)])
+    assert torch.allclose(steered.resid[(10, 2)][0], own.resid[(10, 2)][0] + v, atol=1e-2)

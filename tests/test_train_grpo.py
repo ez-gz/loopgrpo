@@ -209,3 +209,22 @@ def test_lora_config_carries_expert_parameters():
     assert re.fullmatch(pattern, "model.layers.7.self_attn.q_proj.linear")  # text-only class
     assert not re.fullmatch(pattern, "model.vision_tower.layers.7.self_attn.q_proj.linear")
     assert not re.fullmatch(pattern, "model.language_model.layers.7.self_attn.sink_proj")
+
+
+def test_gold_first_lp_reads_greedys_own_step_where_it_wrote_the_reference_before_it():
+    import torch
+
+    class Chars:  # a token a character
+        def __call__(self, text):
+            return {"input_ids": [ord(c) for c in text]}
+
+        def decode(self, ids):
+            return "".join(map(chr, ids))
+
+    row = {"prompt": "Q? Answer:", "item": json.dumps({"answer": 42})}
+    steps = tuple(torch.zeros(2, 128) for _ in range(3))
+    steps[1][1, ord("4")] = 2.0  # row 1, step 1: after the lone space
+    expect = float(torch.log_softmax(steps[1][1], -1)[ord("4")])
+    assert T.gold_first_lp(Chars(), row, [ord(c) for c in " 43"], steps, 1) == pytest.approx(expect)
+    assert T.gold_first_lp(Chars(), row, [ord(c) for c in "x43"], steps, 1) is None  # another first token
+    assert T.gold_first_lp(Chars(), row, [ord(" ")], steps[:1], 1) is None  # stopped before it
