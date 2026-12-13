@@ -685,6 +685,10 @@ def splice(args) -> None:
     own_key, swap_key = f"own{args.passes}", f"p{args.passes}"
     chosen = []
     for c in card["config"]["items"]:
+        if not args.patch:  # every sheet of the groups; the whole swap's own effect filters below
+            if c["group"] in args.groups.split(","):
+                chosen.append(c)
+            continue
         path = patch_dir / (c["item_id"].replace("/", "__") + ".json")
         res = json.loads(path.read_text()) if path.exists() else None
         if res and max(abs(res[swap_key][k] - res[own_key][k]) for k in ("lp_f", "lp_g")) >= args.min_effect:
@@ -704,7 +708,7 @@ def splice(args) -> None:
             if model is None:  # only when a splice is left to run: a table rebuild keeps the run card
                 runcard.write(out / "runcard.json", kind="interp_splice", passes=args.passes,
                               seed=cfg["seed_base"], config={"model": mc, "from": str(run_dir),
-                                                             "patch": str(patch_dir), "specs": specs,
+                                                             "patch": args.patch or None, "specs": specs,
                                                              "min_effect": args.min_effect, "batch": args.batch,
                                                              "items": chosen})
                 model = T.load_model(mc).to(args.device).eval()
@@ -719,6 +723,9 @@ def splice(args) -> None:
                   + f"; {time.time() - t0:.0f} s", flush=True)
         if res:
             results[c["item_id"]] = res
+    if not args.patch:  # the patch test's rule, read off this run's own whole swap
+        results = {i: res for i, res in results.items()
+                   if max(abs(res["all"][k] - res["none"][k]) for k in ("lp_f", "lp_g")) >= args.min_effect}
     report_dir = Path(args.report_out)
     report_dir.mkdir(parents=True, exist_ok=True)
     _write(report_dir / "splice.csv", splice_rows(results, specs, args.min_effect))
@@ -737,6 +744,9 @@ def collect(args) -> None:
     entry = next(e for e in cfg["banks"] if e["name"] == args.entry)
     counts = {g: int(n) for g, n in (kv.split("=") for kv in args.counts.split(","))}
     chosen = pick(Path(args.items), args.entry, args.rung, counts)
+    if args.skip:  # sheets another run already has
+        done = {c["item_id"] for c in json.loads(Path(args.skip).read_text())["config"]["items"]}
+        chosen = [c for c in chosen if c["item_id"] not in done]
     recs = {r["item"]["item_id"]: r for r in sweep.select_items(entry, cfg["seed_base"])}
     mc = {**T.load_config(args.model_config)["model"], "experts": args.experts, "passes": MAX_PASSES,
           "device": args.device, "expert_cache_gib": args.cache_gib}
@@ -748,7 +758,10 @@ def collect(args) -> None:
     out.mkdir(parents=True, exist_ok=True)
     runcard.write(out / "runcard.json", kind="interp_pilot", passes=MAX_PASSES, seed=cfg["seed_base"],
                   config={"model": mc, "source": args.config, "entry": args.entry, "rung": args.rung,
-                          "counts": counts, "items": chosen})
+                          "counts": counts, "skip": args.skip, "items": chosen})
+    if args.pick_only:  # the run card alone: what patch and splice read
+        print(f"{len(chosen)} sheets picked -> {out / 'runcard.json'}")
+        return
     tok = AutoTokenizer.from_pretrained(mc["id"], revision=mc.get("revision"))
     model = T.load_model(mc).to(args.device).eval()
     meta, t0 = prompt.model_meta(), time.time()
@@ -780,6 +793,8 @@ def main() -> None:
     c.add_argument("--dtype", default=None, help="dense only")
     c.add_argument("--device", default="mps")
     c.add_argument("--cache-gib", type=float, default=2.0)
+    c.add_argument("--pick-only", action="store_true", help="write the run card (the sheets) and stop")
+    c.add_argument("--skip", default=None, help="a run card whose sheets to leave out")
     r = sub.add_parser("report")
     r.add_argument("--run", default="runs/interp_pilot")
     r.add_argument("--out", default="results/interp_pilot")
@@ -793,7 +808,10 @@ def main() -> None:
     q.add_argument("--cache-gib", type=float, default=None)
     s = sub.add_parser("splice")
     s.add_argument("--run", default="runs/interp_pilot", help="a collect run: its model and items")
-    s.add_argument("--patch", default="runs/interp_patch", help="a patch run: which sheets the swap moved")
+    s.add_argument("--patch", default="runs/interp_patch",
+                   help="a patch run: which sheets the swap moved. '' takes every sheet of --groups and "
+                        "keeps those whose whole swap moves log P by --min-effect")
+    s.add_argument("--groups", default="gain3,gain5", help="with --patch ''")
     s.add_argument("--out", default="runs/interp_splice")
     s.add_argument("--report-out", default="results/interp_pilot")
     s.add_argument("--specs", default=",".join(SPLICES), help="splices, REGIONS[:SLOTS][@LAYERS] (splice_mask)")
