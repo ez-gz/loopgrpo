@@ -16,6 +16,9 @@ experts packed, this 32 GB Mac's GPU). Free; no paid compute. Tables: `results/i
   two halves carry about the same, and many sheets hold a copy in each. It is spread over the
   prompt, not written at the faulty line. The sheet keeps copies of its old answer in later layers
   and at both the question's and the sheet's tokens, so a partial swap often moves nothing.
+- **Heads.** Five of the loop's 288 heads, the ones stage A saw turn onto the faulty line with
+  depth, carry about a third of the swap's effect on the answer. Five random heads of the same
+  layers carry almost none (33 sheets).
 - **Depth map (eval design).** The gain is concentrated on short multiplications.
 
 ## Setup
@@ -413,6 +416,44 @@ even. For layers 6–8 on the new sheets the two middle values are 0.41 and 0.59
     here, between the pilot's 0.34 and the eight-line 0.12. Everything but rest gives 0.58, as on
     both other sets.
 
+### Stage 5: five heads (heads_d075)
+
+**The test** (tables `heads_d075/splice.csv`, `heads_d075/splice_items.csv`; added 2026-12-13; run on
+the 64 GB machine). Stage A found five loop heads whose attention on the faulty line grows with
+passes: layer 7 heads 1 and 17, and layer 17 heads 1, 2 and 8 (finding 3; at pass 3 their lift over
+chance averages 3.6). Do they carry the answer, or only look?
+- **Swap.** The splice's `h:LAYER.HEAD` specs swap in the twin's pass-3 output of the chosen heads,
+  after the output gate and at every token. Messages and the prompt stay the sheet's own.
+- **Sheets.** The 33 sheets of stage 4. Shares are against the same whole message swap.
+- **Comparison.** Five heads drawn at random from the rest of layers 7 (two) and 17 (three), seed
+  20261213. Their stage-A lift at pass 3 averages 1.1. Also every one of the loop's 288 heads.
+
+| heads swapped at pass 3, 33 six-line sheets | f share mean (median) | g share | top class | carries f's result (≥ 0.5) |
+|---|---|---|---|---|
+| **stage A's five** | **0.29 (0.31)** | **0.45** | **12 of 33** | **6 of 32** |
+| five random, same layers | 0.04 (0.00) | 0.10 | 4 | 0 |
+| every loop head (288) | 1.15 (1.01) | 1.02 | 31 | 32 |
+| none (baseline) | 0 | 0 | 3 | 0 |
+
+20. **Stage A's five heads carry about a third of the swap.**
+    - Swapping only their output gives 0.29 (median 0.31) of the whole message swap for f's result and
+      0.45 for g's. Against the twin's own run, it is 0.35 and 0.39.
+    - The top class follows the whole swap on 12 of 33 sheets, against 3 with no swap.
+    - They are 5 of the loop's 288 heads.
+21. **Five random heads of the same layers do almost nothing.** They give 0.04 (median 0.00) for f
+    and 0.10 for g, and the top class follows on 4 of 33. The five beat them on 30 of 32 sheets.
+    Stage A's attention lift picked out heads that carry the answer.
+22. **The five move the answer, not where the loop looks.** Of the loop layers' attention on the
+    sheet's lines at pass 3, 0.47 falls on line f with no swap and 0.46 with the five swapped. The
+    whole message swap takes it to 0.09.
+
+**Caveats.**
+- A head's output at pass 3 depends on its prompt as well as on what the pass inherited. The twin's
+  sheet has the fault on another line, so these swaps carry both. That is why every loop head
+  together gives 1.15, past the message swap. The message swap carries only what is inherited.
+- One random draw so far. A second draw, the five split by layer, and every head of layers 7 and
+  17 are running on the 64 GB machine (`interp_heads2_d075`).
+
 **What the splice says** (all four stages). The inter-pass channel that decides the answer:
 - is read in loop layers 6–11;
   - on 43 six-line sheets more by layers 6–8 (0.46 alone on the 33 new ones) than by 9–17 (0.38);
@@ -442,7 +483,8 @@ copies are overwritten: 3 of the 10 sheets need all of layers 6–11 at every to
   test at scale (stage B), not effect sizes. The splice has since run on 34 eight-line and 33 more
   six-line gain sheets (stages 3 and 4).
 - **Attention is not use.**
-  - The causal test shows the messages are used; no single head was ablated.
+  - The causal test shows the messages are used. Stage 5 swaps heads: the five that look at the
+    faulty line also carry about a third of the answer's move.
   - The splice narrows the channel to the V and MLP messages into loop layers 6–11, with copies
     in later layers and across the prompt. It tests what is enough plus a few complements. V and
     MLP together are close to enough on both rungs. Which half of the loop carries more differs
@@ -496,12 +538,10 @@ copies are overwritten: 3 of the 10 sheets need all of layers 6–11 at every to
 - **Splice stage 4, done** (findings 17–19). On 33 more six-line sheets, layers 6–8 still lead
   (0.46 against 0.38), so the 8-line difference is partly the rung. The pilot's 10 sheets
   undercounted the copy in layers 9–17 (0.23 there).
-- **Head swap, running on the 64 GB machine** (`interp_heads_d075`, `interp_heads2_d075`). The
-  splice now takes `h:LAYER.HEAD` specs: the twin's pass-3 output of chosen heads, at every token.
-  It swaps stage A's five heads (layer 7 heads 1 and 17, layer 17 heads 1, 2 and 8) on the 33
-  sheets of stage 4. The comparisons are two random sets of five heads in the same layers, every
-  head of layers 7 and 17, and every loop head. If the five carry the line, they should move the
-  answer far more than the random sets.
+- **Head swap, first half done** (stage 5, findings 20–22). Stage A's five heads carry about a
+  third of the swap; five random heads of the same layers carry almost none. Running on the 64 GB
+  machine (`interp_heads2_d075`): a second random draw, the five split by layer, and every head of
+  layers 7 and 17.
 - **Known gap.** `scripts/guarded.sh` cannot see swap thrash: `kern.memorystatus_level` read 35%
   while swap was 11.5 of 12.3 GB. Long real-model runs on this Mac need it otherwise idle. A batch
   of 8 rows of ~810 tokens took it under its 20% floor; batch 4 stays above 25%.
