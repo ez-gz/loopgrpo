@@ -159,6 +159,7 @@ digits over the faulty line's printed ones. Spearman is 0.54–0.70 at 3 and 5 p
   weight changes should concentrate in loop layers 6–16, not in layers 18–23 where the verdict is
   already sharp. The splice test points to layers 6–11, and this probe to 6–16.
   - The 1-pass smoke adapter fits this, at activation level. Its effect sits in loop layers 6–14, peaking at 12–14, with 0.01 a layer in 18–23 (`results/interp_adapter.md`). It is trained at 1 pass, so it is not yet the test.
+  - The 3-pass smoke adapter, run at 3 passes, keeps 0.65 of its effect in loop layers 6–17, about evenly per layer between 6–8 and 9–17. Layers 18–23 were not run alone, and its effect is small (0.19 nats on average), so this is a weak test (`results/interp_adapter.md`, round 3).
 - **Eval noise floor.** bf16 batch shape alone flips greedy correctness on 4 of 54 pilot cases, on
   sheets near the boundary. Compare pass counts and adapters on the same batching, and treat small
   greedy-accuracy differences on borderline items as noise.

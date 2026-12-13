@@ -7,11 +7,12 @@ Stage D of `docs/interp_plan.md`, on the real model (Transformers, experts packe
 - **The layers after the loop carry almost none of it.** Layers 18–23, which write the answer, keep 0.05. Layers 0–5 keep 0.23.
 - **Attention and the experts each carry part.** Attention alone keeps 0.50 and the experts alone 0.66. Their shares sum past 1, so they overlap rather than split the work.
 - **Inside the loop it is spread out.** Layers 6–8, 9–11 and 12–14 each keep 0.26–0.30, and 15–17 keeps 0.12; these add up to about the whole loop. Per layer, the effect peaks mid-loop and fades toward the output.
+- **The 3-pass adapter, at 3 passes, does not act where the splice reads the line.** Layers 6–8 keep 0.19 of a3's effect and layers 9–17 keep 0.62, so per layer they are even. a3's effect is small: 0.19 nats on average, with 18 sheets moving up and 18 down.
 
 ## Setup
 
 - **Adapter a1** (`runs/p3_smoke_p1/adapter`, not committed). The Phase-3 smoke run trained at 1 pass: GRPO, 30 steps, learning rate 1e-5, 8 prompts × 8 samples, on recheck_v2, recon and sudoku. It is LoRA r16 on attention q/k/v/o and on both expert stacks (gate_up and down) in every layer.
-- **Sheets.** The 108 recheck sheets with the fault on the last line, from `configs/p1_twin_eval.yaml` (80 noref 3-line, 28 ref 4-line). On these, 1-pass training closed the 1→3-pass gap: closure 1.05 [0.81, 1.35] (`results/p1_twin.md`, addendum). Every run here is at 1 pass, a1's training depth.
+- **Sheets.** The 108 recheck sheets with the fault on the last line, from `configs/p1_twin_eval.yaml`: 80 noref and 28 ref, of 3 to 14 lines (24 three-line, 40 four-line, 22 six-line, 18 eight-line, 4 fourteen-line). On these, 1-pass training closed the 1→3-pass gap: closure 1.05 [0.81, 1.35] (`results/p1_twin.md`, addendum). Rounds 1 and 2 run at 1 pass, a1's training depth; round 3 runs a3 at 3 passes.
 - **Path.** `loopgrpo/packed_lora.py` runs the saved PEFT adapter as activations on the packed experts, attached by layer and part. On a tiny model it matches PEFT on dense experts. Base weights are BF16; attention factors run in FP32 and expert factors in BF16.
 - **Conditions.** The whole adapter; only layers 0–5 (pre), 6–17 (loop) or 18–23 (post); only attention or only the experts, in all layers.
 - **Measure.** Share of the whole adapter = (part − base) / (whole − base), per sheet, on the teacher-forced log-probability of the right answer. It is read over the 81 sheets where the whole adapter moves that log-probability by at least 1 nat. 0 is no effect and 1 is the whole adapter's effect.
@@ -71,9 +72,50 @@ Stage D of `docs/interp_plan.md`, on the real model (Transformers, experts packe
    - a1 changes the middle of the network most, and the six layers that write the answer least.
    - This is not the splice's layers 6–8. That was a different mechanism (messages between passes) on a different model state (3 passes, base weights).
 
+## Round 3: the 3-pass adapter at 3 passes
+
+**The test.**
+- **Adapter a3** (`runs/p3_smoke/adapter`, not committed): a1's recipe, trained at 3 passes. It runs here at 3 passes on the same 108 sheets, so passes 2 and 3 get messages.
+- **The prediction.** The splice found the inherited line read in loop layers 6–8 on six-line sheets, and in 6–8 and 9–17 alike on eight-line sheets (`results/interp_pilot.md`, findings 10 and 15). If a3 works by changing how that channel is read, layers 6–8 should carry more of its effect than their 3 of 12 loop layers.
+- **Conditions.** The whole adapter; only the loop layers; only layers 6–8; only layers 9–17.
+
+**Check against the GPU runs.** At 3 passes the two paths agree better than at 1 pass.
+
+| at 3 passes | Mac right | GPU right | Same verdict |
+|---|---:|---:|---:|
+| base model | 59 | 57 | 102 of 108 |
+| whole a3 | 67 | 65 | 104 of 108 |
+
+**a3's effect is small and goes both ways.**
+- It lifts the mean log P by 0.19 nats (−3.260 → −3.075). a1 at 1 pass lifted it by 2.48.
+- 36 sheets move by 1 nat or more, 18 up and 18 down. a3 fixes 8 sheets and breaks none.
+- The shares below are read over those 36 sheets, so they are noisier than rounds 1 and 2.
+
+| a3 at 3 passes, 108 sheets | right | mean log P | share: mean (median), 36 sheets | fixed | broken |
+|---|---:|---:|---|---:|---:|
+| base model | 59 | −3.260 | 0 | 0 | 0 |
+| whole adapter | 67 | −3.075 | 1 | 8 | 0 |
+| loop layers 6–17 only | 63 | −3.160 | 0.65 (0.65) | 6 | 2 |
+| layers 6–8 only | 60 | −3.258 | 0.19 (0.21) | 3 | 2 |
+| **layers 9–17 only** | **65** | **−3.142** | **0.62 (0.79)** | **7** | 1 |
+
+6. **The prediction fails: layers 6–8 carry only their size's share.**
+   - Layers 6–8 alone give 0.19 (median 0.21), and layers 9–17 alone give 0.62 (median 0.79). Per layer that is 0.065 and 0.069.
+   - Layers 6–8 give more than 9–17 on 9 of the 36 sheets.
+   - On sheets of 6 or more lines, the kind the splice ran on, layers 6–8 give 0.09 and 9–17 give 0.60 (21 sheets). On 3- and 4-line sheets layers 6–8 give 0.34 (15 sheets).
+   - Of the whole adapter's 8 fixes, layers 9–17 alone keep 6 and layers 6–8 keep 3.
+7. **Layers 9–17 alone do about what the whole loop does.**
+   - They give 0.62 against the loop's 0.65, and 65 right against 63.
+   - The two blocks' shares sum to 0.81, past the loop's 0.65, so they overlap.
+8. **Less of a3's effect sits in the loop than of a1's.**
+   - The loop layers keep 0.65 of a3's effect at 3 passes, and 0.83 of a1's at 1 pass.
+   - This round did not run layers 0–5 or 18–23 alone, and shares do not add (finding 3). So where the rest sits is open.
+
+**What this says.** a3 does not act where the splice reads the line. That does not rule out the channel. The messages every loop layer reads at pass 2 are built from pass 1's states at the loop's block boundaries and from its final state. Layers 9–17 feed both, so an adapter there also changes what is written into the messages. This test places the adapter's weights; it does not trace the path their effect takes. That takes the splice run on a3.
+
 ## What this does and does not show
 
 - **One small adapter.** a1 is a 30-step smoke run, not a week-2 adapter. Week 2's adapters (300 steps, three seeds) are the real test.
 - **One depth, one fault position.** All runs are at 1 pass, on last-line faults, where a1 closed the depth gap. On earlier-line faults a1 closed only 0.19 of it, and these runs do not say why.
 - **Activations, not weights.** This switches parts of the adapter on and off. It does not read the weight changes.
-- **No messages at 1 pass.** The splice (`results/interp_pilot.md`) found that the inherited line enters through V and MLP messages into loop layers 6–8, at 3 passes. At 1 pass there are no messages, so this is a different mechanism. Testing the splice's prediction needs an adapter trained at 3 passes, run at 3 passes.
+- **No messages at 1 pass.** The splice (`results/interp_pilot.md`) found that the inherited line enters through V and MLP messages into loop layers 6–8, at 3 passes. At 1 pass there are no messages, so this is a different mechanism. Round 3 tests the prediction with a3 at 3 passes, where it fails (finding 6).

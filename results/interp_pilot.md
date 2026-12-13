@@ -427,6 +427,9 @@ copies are overwritten: 3 of the 10 sheets need all of layers 6–11 at every to
   reads its messages, a 3-pass adapter should act mostly in the loop layers, not in 18–23. The
   1-pass smoke adapter already acts mostly in loop layers 6–17 at 1 pass, where there are no
   messages (`results/interp_adapter.md`).
+  - The 3-pass smoke adapter, at 3 passes, keeps 0.65 of its effect in the loop layers, but not
+    out of proportion in layers 6–8, where the splice reads the line. Per layer, 6–8 and 9–17 are
+    even, and on sheets of 6 or more lines 6–8 keeps 0.09 (`results/interp_adapter.md`, round 3).
 - **Wrong-line copies are where reward can move.** Most wrong answers copy another line's result,
   so that is where GRPO has signal to move.
 - **Extra passes also harden wrong picks.** Never sheets get *less* likely to be right from pass 3

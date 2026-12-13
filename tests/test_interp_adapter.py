@@ -41,7 +41,7 @@ def test_each_condition_runs_the_adapter_part_it_names(adapter):
 
 
 def test_sheets_of_different_lengths_batch_apart_and_keep_their_order(adapter):
-    """The Phase-3 recheck set mixes 3-line and 4-line sheets; a batch must not."""
+    """The Phase-3 recheck set mixes sheets of 3 to 14 lines; a batch must not."""
     import yaml
     from test_interp_probe import ROOT
 
