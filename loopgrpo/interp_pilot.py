@@ -707,7 +707,9 @@ def splice(args) -> None:
     twin on the sheets where swapping all of pass `--passes`'s messages moved the
     answer by `--min-effect` nats or more (from the patch run), splicing in only
     some messages (`splice_mask`). A sheet's JSON keeps every splice run on it;
-    asking for new splices runs only those."""
+    asking for new splices runs only those. With --adapter, every run (the
+    sheet, its twin, each splice) is the trained model's: the whole adapter on,
+    by packed_lora, so its low-rank terms read whatever a swap feeds them."""
     from transformers import AutoTokenizer
 
     run_dir, patch_dir = Path(args.run), Path(args.patch)
@@ -731,6 +733,9 @@ def splice(args) -> None:
     if args.cache_gib is not None:
         mc["expert_cache_gib"] = args.cache_gib
     out = Path(args.out)
+    prev = out / "runcard.json"
+    if prev.exists() and json.loads(prev.read_text())["config"].get("adapter") != args.adapter:
+        raise SystemExit(f"{out} holds splices of another model; give this one its own --out")
     out.mkdir(parents=True, exist_ok=True)
     tok = AutoTokenizer.from_pretrained(mc["id"], revision=mc.get("revision"))
     model, meta, t0, results = None, prompt.model_meta(), time.time(), {}
@@ -744,8 +749,11 @@ def splice(args) -> None:
                               seed=cfg["seed_base"], config={"model": mc, "from": str(run_dir),
                                                              "patch": args.patch or None, "specs": specs,
                                                              "min_effect": args.min_effect, "batch": args.batch,
-                                                             "items": chosen})
+                                                             "adapter": args.adapter, "items": chosen})
                 model = T.load_model(mc).to(args.device).eval()
+                if args.adapter:
+                    from . import packed_lora
+                    packed_lora.attach(model, args.adapter)
             new = splice_one(model, tok, recs[c["item_id"]], meta, args.device, missing, args.passes, args.batch)
             if new is None:
                 continue
@@ -855,6 +863,7 @@ def main() -> None:
     s.add_argument("--batch", type=int, default=4, help="8 took the 32 GB Mac under its memory floor")
     s.add_argument("--device", default="mps")
     s.add_argument("--cache-gib", type=float, default=None)
+    s.add_argument("--adapter", default=None, help="a saved train_grpo adapter: splice the trained model")
     args = ap.parse_args()
     {"collect": collect, "report": report, "patch": patch, "splice": splice}[args.cmd](args)
 

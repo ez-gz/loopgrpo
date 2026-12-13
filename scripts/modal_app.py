@@ -17,6 +17,7 @@ Then, from the repo root, with M="uvx --from modal==1.7.0 modal":
     $M run --detach scripts/modal_app.py::job --cmd "loopgrpo.train_grpo \\
         --config configs/phase4_draft.yaml --max-steps 30 --name p3_smoke"
     uvx --from modal==1.7.0 python scripts/modal_app.py pull   # small result files into runs/, and the spend so far
+    uvx --from modal==1.7.0 python scripts/modal_app.py adapters p3_smoke   # one run's adapters (GBs), for interp
 
 `--detach` keeps a job running if this machine sleeps or drops off the network;
 follow it with `$M app logs loopgrpo`.
@@ -196,9 +197,29 @@ def pull(dest: str = "runs") -> None:
         print(cloud.spent(log.read_text().splitlines()))
 
 
+def adapters(run: str, dest: str = "runs") -> None:
+    """Copy one run's adapters off the runs volume: the final one and those kept
+    at eval steps. Large (about 1.6 GB each), so never part of `pull`."""
+    from modal.volume import FileEntryType
+
+    vol = modal.Volume.from_name(RUNS_VOLUME)
+    n = size = 0
+    for entry in vol.iterdir(f"/{run}", recursive=True):
+        if entry.type == FileEntryType.FILE and cloud.adapter_file(entry.path, run):
+            out = Path(dest) / entry.path.lstrip("/")
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with out.open("wb") as f:
+                for chunk in vol.read_file(entry.path):
+                    f.write(chunk)
+            n += 1
+            size += out.stat().st_size
+    print(f"{n} files, {size / 2**30:.2f} GiB -> {dest}/{run}/")
+
+
 if __name__ == "__main__":
-    commands = {"plan": plan, "pull": pull}
-    if len(sys.argv) < 2 or sys.argv[1] not in commands:
-        raise SystemExit("usage: python scripts/modal_app.py plan | pull [DEST]\n"
+    commands = {"plan": (plan, 0), "pull": (pull, 1), "adapters": (adapters, 2)}
+    if len(sys.argv) < 2 or sys.argv[1] not in commands or (sys.argv[1] == "adapters" and len(sys.argv) < 3):
+        raise SystemExit("usage: python scripts/modal_app.py plan | pull [DEST] | adapters RUN [DEST]\n"
                          "GPU work goes through `modal run`: see the top of this file")
-    commands[sys.argv[1]](*sys.argv[2:3])
+    fn, most = commands[sys.argv[1]]
+    fn(*sys.argv[2:2 + most])

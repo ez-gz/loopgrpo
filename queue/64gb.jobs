@@ -148,3 +148,13 @@ interp_splice_d075|uv sync -q --group train && mkdir -p runs/interp_pick_d075 &&
 interp_heads_d075|uv sync -q --group train && cp runs/interp_splice_d075/runcard.json results/interp_pilot/splice_d075/runcard.json && scripts/guarded.sh 9 120 .venv/bin/python -m loopgrpo.interp_pilot splice --run runs/interp_pick_d075 --patch '' --out runs/interp_splice_d075 --report-out results/interp_pilot/heads_d075 --specs "h:7.1+7.17+17.1+17.2+17.8,h:7.10+7.12+17.12+17.18+17.19,h:*" --cache-gib 0 && cp runs/interp_splice_d075/runcard.json results/interp_pilot/heads_d075/runcard.json
 # The same tables plus a second random set, the five split by layer, and every head of layers 7 and 17. About 1.2 hours.
 interp_heads2_d075|uv sync -q --group train && scripts/guarded.sh 9 150 .venv/bin/python -m loopgrpo.interp_pilot splice --run runs/interp_pick_d075 --patch '' --out runs/interp_splice_d075 --report-out results/interp_pilot/heads_d075 --specs "h:7.1+7.17+17.1+17.2+17.8,h:7.10+7.12+17.12+17.18+17.19,h:*,h:7.15+7.20+17.0+17.5+17.21,h:7.1+7.17,h:17.1+17.2+17.8,h:7.*+17.*" --cache-gib 0 && cp runs/interp_splice_d075/runcard.json results/interp_pilot/heads_d075/runcard.json
+# Hint / latent-monitor test and steering (branch interp-hint; results/interp_hint.md, results/interp_steer.md),
+# moved here from the 32 GB Mac on 2026-12-13 so that machine is free. hint_check: a one-minute liveness check.
+# interp_probe_d075: stage B's no-hint records of the 128 six-line sheets again (the 32 GB Mac's copy cannot travel
+# by git), about 2.5 hours. interp_hint_full: both hinted prompts of every sheet, about 4.5 hours, then the report
+# with probes and the monitor readout. interp_steer: the true hint's change added at one layer of the 1-pass model
+# on 64 sheets it gets wrong, 1-2 hours, then its report. Fresh run directories, so nothing stale is resumed.
+hint_check|git log -1 --format='%h %s'; ls runs | grep -E "interp_(probe|hint|steer)"; echo "memorystatus_level $(sysctl -n kern.memorystatus_level)"; df -h . | tail -1
+interp_probe_d075|uv sync -q --group train && scripts/guarded.sh 9 300 .venv/bin/python -m loopgrpo.interp_probe collect --out runs/interp_probe_d075
+interp_hint_full|scripts/guarded.sh 9 480 .venv/bin/python -m loopgrpo.interp_hint collect --n 128 --out runs/interp_hint_d075 && .venv/bin/python -m loopgrpo.interp_hint report --run runs/interp_hint_d075 --base runs/interp_probe_d075
+interp_steer|scripts/guarded.sh 9 300 .venv/bin/python -m loopgrpo.interp_steer collect --n 64 --base runs/interp_probe_d075 --hint runs/interp_hint_d075 && .venv/bin/python -m loopgrpo.interp_steer report

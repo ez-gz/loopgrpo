@@ -87,8 +87,12 @@ def forward(model, lays: list[dict], passes: int, device: str, pad: int):
     stats = []
     for b, x in enumerate(lays):
         a = x["n_prompt"] - 1 - first
-        stats.append(answer_stats(logits[b, a:a + len(x["answer_ids"])], x["answer_ids"], x["wrong_ids"],
-                                  x["first_digit"]))
+        rows = logits[b, a:a + len(x["answer_ids"])]
+        s = answer_stats(rows, x["answer_ids"], x["wrong_ids"], x["first_digit"])
+        if "extra" in x:  # {name: token}: their log-probabilities at the digit position
+            row = torch.log_softmax(rows[x["first_digit"]].float().cpu(), -1)
+            s["extra_lp"] = {k: float(row[t]) for k, t in x["extra"].items()}
+        stats.append(s)
     del logits
     T._release(device)
     return r.resid, stats
@@ -179,10 +183,18 @@ def ridge_cv(X, Y, groups: list, k: int = 5, inner: int = 4, grid=GRID, seed: in
     """Out-of-fold ridge predictions of Y [n, c] from X [n, d], folds by group;
     on each training fold the strength is the one an inner split by group
     predicts best (squared error)."""
+    return ridge_cv_many(X, Y, groups, (), k, inner, grid, seed)[0]
+
+
+def ridge_cv_many(X, Y, groups: list, others, k: int = 5, inner: int = 4, grid=GRID, seed: int = 0) -> list:
+    """ridge_cv's predictions of X's rows, then of each matrix in `others` (rows
+    aligned with X's, groups too: the same sheets in other prompts), each row by
+    the probe fit on the folds of X that hold none of its group."""
     import torch
     X, Y = X.double(), Y.double()
+    mats = [X, *(o.double() for o in others)]
     fold = torch.tensor(folds(groups, k, seed))
-    out = torch.empty_like(Y)
+    outs = [torch.empty(len(m), Y.shape[1], dtype=torch.float64) for m in mats]
     for f in range(k):
         tr, te = (fold != f).nonzero().squeeze(1), (fold == f).nonzero().squeeze(1)
         g = [groups[i] for i in tr.tolist()]
@@ -192,8 +204,10 @@ def ridge_cv(X, Y, groups: list, k: int = 5, inner: int = 4, grid=GRID, seed: in
             a, b = (sub != j).nonzero().squeeze(1), (sub == j).nonzero().squeeze(1)
             for n, pred in enumerate(ridge(X[tr][a], Y[tr][a], X[tr][b], grid)):
                 err[n] += float(((pred - Y[tr][b]) ** 2).sum())
-        out[te] = ridge(X[tr], Y[tr], X[te], (grid[int(err.argmin())],))[0]
-    return out
+        pred = ridge(X[tr], Y[tr], torch.cat([m[te] for m in mats]), (grid[int(err.argmin())],))[0]
+        for out, part in zip(outs, pred.split(len(te)), strict=True):
+            out[te] = part
+    return outs
 
 
 def auc(scores: list[float], labels: list[int]) -> float:

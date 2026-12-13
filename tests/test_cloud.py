@@ -89,3 +89,12 @@ def test_only_small_result_files_come_back():
     assert not cloud.wanted("p3_smoke/heldout_samples/step50.jsonl")
     assert not cloud.wanted("p3_smoke/checkpoint-30/adapter_model.safetensors")
     assert not cloud.wanted("p3_smoke/modal_jobs.jsonl")
+
+
+def test_a_runs_adapters_come_back_only_when_asked_for():
+    assert cloud.adapter_file("/p4/adapter/adapter_model.safetensors", "p4")
+    assert cloud.adapter_file("p4/checkpoints/step50/adapter_config.json", "p4")
+    assert not cloud.adapter_file("p4_b/adapter/adapter_model.safetensors", "p4")  # another run
+    assert not cloud.adapter_file("p4/heldout.jsonl", "p4")
+    assert not cloud.adapter_file("p4/adapter", "p4")
+    assert not cloud.wanted("p4/checkpoints/step50/adapter_model.safetensors")  # never part of pull
