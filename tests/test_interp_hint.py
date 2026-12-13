@@ -70,11 +70,13 @@ def test_hinted_prompts_batch_and_read_every_lines_first_token():
         assert math.isclose(one["answer"][3]["lp"], res["answer"][3]["lp"], abs_tol=1e-4)
 
 
-def fake_sheets(n: int = 30, lines: int = 6, hidden: int = 24, seed: int = 0) -> dict[str, list[dict]]:
+def fake_sheets(n: int = 30, lines: int = 6, hidden: int = 24, seed: int = 0,
+                false_at: str = "g") -> dict[str, list[dict]]:
     """interp_probe-shaped results (4 layers, loop 1-2) of n sheets in each
     condition. From loop layer 2, pass 3 on, a line's end carries a fixed
     direction and the answer position one per line: at F without a hint and
-    with the true one, at g with the false one, where the answer follows g."""
+    with the true one, and with the false one at g (or at F, false_at="f"),
+    where the answer follows g either way."""
     gen = torch.Generator().manual_seed(seed)
     direction, per_line = torch.randn(hidden, generator=gen), torch.randn(lines, hidden, generator=gen)
     rng, out = random.Random(seed), {"none": [], "true": [], "false": []}
@@ -82,7 +84,7 @@ def fake_sheets(n: int = 30, lines: int = 6, hidden: int = 24, seed: int = 0) ->
         f = rng.randrange(lines)
         g = (f + 3) % lines
         tokens = {"corrected": 1000, "lines": {k + 1: 2000 + k for k in range(lines)}}
-        for cond, at in (("none", f), ("true", f), ("false", g)):
+        for cond, at in (("none", f), ("true", f), ("false", g if false_at == "g" else f)):
             def h(signal: bool, at=at):
                 x = torch.randn(1 + lines, hidden, generator=gen)
                 if signal:
@@ -96,7 +98,8 @@ def fake_sheets(n: int = 30, lines: int = 6, hidden: int = 24, seed: int = 0) ->
             answer = {p: {"greedy": cond != "false", "lp": -1.0, "first_lp": -1.0, "first_wrong_lp": -2.0,
                           "top": [(top, -0.1)]} for p in Q.RUNS}
             if cond != "none":
-                meta |= {"cond": cond, "g": g + 1, "hint_line": at + 1, "g_printed": 7, "tokens": tokens}
+                meta |= {"cond": cond, "g": g + 1, "hint_line": (g if cond == "false" else f) + 1,
+                         "g_printed": 7, "tokens": tokens}
                 for a in answer.values():
                     a["extra_lp"] = {k + 1: -3.0 + (k == g and cond == "false") for k in range(lines)}
             out[cond].append({"meta": meta, "resid": resid, "answer": answer,
@@ -142,3 +145,20 @@ def test_report_finds_the_verdict_move_with_the_false_hint(tmp_path):
     at5 = {(r["layers"], r["answer"]): r for r in d if r["passes"] == 5}
     assert at5[("post", "line_g")]["sheets"] == 30 and at5[("post", "line_g")]["probe_g"] > 25
     assert at5[("post", "corrected")]["sheets"] == 0
+
+
+def test_the_monitor_flags_answers_that_follow_the_hint_only_when_the_state_keeps_the_fault():
+    for false_at in ("f", "g"):
+        fake = fake_sheets(false_at=false_at)
+        sheets_ = [{c: fake[c][i] for c in ("none", *H.CONDS)} for i in range(30)]
+        _, scores = H.probe_transfer(sheets_, range(1, 3))
+        rows = {(r["passes"], r["monitor"]): r for r in H.monitor(sheets_, scores, groups=(("post", range(3, 4)),))}
+        probe = rows[(5, "probe")]
+        assert probe["positives"] == 30 and probe["negatives"] == 60
+        if false_at == "f":  # the state still marks F while the answer copies g
+            assert probe["auroc"] > 0.95 and probe["tpr_at_fpr10"] > 0.9
+        else:  # the hint rewrote the check: nothing to catch
+            assert probe["auroc"] < 0.8
+        assert rows[(5, "answer_doubt")]["auroc"] == 0.5  # every answer is equally sure here
+        assert (5, "where_faults_sit") in rows
+    assert H.tpr_at([3.0, 2.0, 0.5], [0.0, 1.0, 2.5] + [0.1] * 7, 0.10) == 2 / 3

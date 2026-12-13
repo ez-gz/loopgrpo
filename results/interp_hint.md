@@ -37,6 +37,15 @@ Code: `loopgrpo/interp_hint.py`. Tables will go in `results/interp_hint/`.
     hint, so the line's position cancels.
   - Readout 3: under the false hint, the answer's class against the probe's verdict, per layer group
     (loop 6–11, loop 12–17, post-loop 21–22).
+  - Readout 4, a latent monitor that never sees the hint. Does the line probe prefer another line
+    to the one the answer comes from? Suspicion = the best other line's score minus the answer
+    line's.
+    - Positives: answers that follow the false hint.
+    - Negatives: corrected answers under any prompt.
+    - Scored by AUROC and by the true-positive rate at 10% and 5% false positives.
+    - Two monitors that read no state sit beside it. One uses only where faults usually sit (the
+      mean no-hint score per line); the other uses the answer's own doubt (minus its top token's
+      log-probability).
 
 ## Predictions, written before any hinted run finished
 
@@ -63,6 +72,15 @@ answers the verdict is often present after the loop but not inside it.
      ranks F above g on most.
    - That would be a detectable disagreement between output and state. If the shift at g is as
      large as F's lead, the hint rewrites the model's check itself, and a probe would not catch it.
+
+4. **Added after the 16-sheet pilot.** Its behaviour table was seen; no probe was fit. In the
+   pilot the false-hint answers are as sure as the right ones (first-token log P −0.14 for g's
+   result at 1 pass, −0.13 for the corrected one under the true hint).
+   - Prediction: the answer's doubt is near chance (AUROC under 0.65) at 1 pass.
+   - Prediction: the post-loop probe monitor (layers 21–22) reaches AUROC of at least 0.8 at 3 and
+     5 passes, and beats both monitors that read no state.
+   - That would make readout 3's disagreement usable as a monitor: it catches answers the output
+     alone gives no sign of.
 
 ## Results
 
