@@ -6,6 +6,7 @@ Stage D of `docs/interp_plan.md`, on the real model (Transformers, experts packe
 - **The 1-pass adapter works in the loop layers.** With only loop layers 6–17 switched on, a1 keeps 0.83 of its effect on the right answer's log-probability (median 0.90). It also keeps 26 of the 36 sheets it fixes.
 - **The layers after the loop carry almost none of it.** Layers 18–23, which write the answer, keep 0.05. Layers 0–5 keep 0.23.
 - **Attention and the experts each carry part.** Attention alone keeps 0.50 and the experts alone 0.66. Their shares sum past 1, so they overlap rather than split the work.
+- **Inside the loop it is spread out.** Layers 6–8, 9–11 and 12–14 each keep 0.26–0.30, and 15–17 keeps 0.12; these add up to about the whole loop. Per layer, the effect peaks mid-loop and fades toward the output.
 
 ## Setup
 
@@ -45,6 +46,30 @@ Stage D of `docs/interp_plan.md`, on the real model (Transformers, experts packe
    - At 1 pass the loop layers run once, so here they are just the middle 12 layers. The adapter puts its effect in the layers the loop repeats at more passes.
 2. **The output layers barely matter.** Layers 18–23 give 0.05 and fix 3 sheets. Whatever a1 changes, it changes upstream of the layers that write the answer.
 3. **Attention and experts overlap.** Experts alone give 0.66 and attention alone 0.50. Their sum, 1.16, means the parts do not add. The layer ranges do not add either: pre + loop + post = 1.11. The parts are partly redundant: these shares rank them but do not split the effect.
+
+## Round 2: inside the loop
+
+| a1 at 1 pass, 108 sheets | right | mean log P | share: mean (median), 81 sheets | fixed | largest block on |
+|---|---:|---:|---|---:|---:|
+| loop layers 6–17 (round 1) | 40 | −3.44 | 0.83 (0.90) | 26 | |
+| layers 6–8 only | 23 | −4.87 | 0.26 (0.24) | 9 | 24 sheets |
+| layers 9–11 only | 22 | −4.80 | 0.27 (0.23) | 8 | 14 sheets |
+| **layers 12–14 only** | 23 | −4.72 | **0.30 (0.27)** | 9 | **40 sheets** |
+| layers 15–17 only | 18 | −5.20 | 0.12 (0.09) | 4 | 3 sheets |
+
+4. **Within the loop, the blocks add up, and no block dominates.**
+   - Layers 6–8, 9–11 and 12–14 each give 0.26–0.30, and 15–17 gives 0.12.
+   - Their sum, 0.94 (median 0.80), is close to the whole loop's 0.83. Attention and experts did not add up this way (finding 3).
+   - Layers 12–14 are the largest block on 40 of 81 sheets, and 6–8 on 24.
+5. **The effect peaks mid-loop and fades toward the output.**
+
+   | layers | 0–5 | 6–8 | 9–11 | 12–14 | 15–17 | 18–23 |
+   |---|---:|---:|---:|---:|---:|---:|
+   | share a layer | 0.04 | 0.09 | 0.09 | 0.10 | 0.04 | 0.01 |
+
+   - Each layer's figure is its block's share divided by the block's size.
+   - a1 changes the middle of the network most, and the six layers that write the answer least.
+   - This is not the splice's layers 6–8. That was a different mechanism (messages between passes) on a different model state (3 passes, base weights).
 
 ## What this does and does not show
 

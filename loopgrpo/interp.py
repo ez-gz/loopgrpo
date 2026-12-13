@@ -23,6 +23,11 @@ into `rec.messages`. Messages are [batch, tokens, 4, hidden], so donor and
 receiver must have the same tokenised length. A replacement may instead be a
 function of the layer's own messages that returns the ones to use: a splice.
 
+Keys `("heads", layer, call)` do the same for a layer's attention heads: what
+its output projection reads, after the gate, [batch, tokens, heads * head_dim]
+with head h in columns h * head_dim .. (h + 1) * head_dim. Captured into
+`rec.messages` under the same key; replaced by a tensor or a function of it.
+
 With `rows=True` every record keeps the batch dimension first ([batch,
 positions, ...]), for a batch of runs of one prompt under different
 replacements. `positions` may then be a list per row instead, for a batch of
@@ -56,8 +61,11 @@ class Recorder:
         self.calls, self.message_calls, self.handles = {}, {}, []
 
     def __enter__(self):
+        heads = {k[1] for k in self.capture | set(self.replace) if k[0] == "heads"}
         for i, layer in enumerate(self.lm.layers):
             self.handles.append(layer.register_forward_pre_hook(self._count(i)))
+            if i in heads:
+                self.handles.append(layer.self_attn.o_proj.linear.register_forward_pre_hook(self._heads(i)))
             self.handles.append(layer.register_forward_hook(self._resid(i)))
             self.handles.append(layer.self_attn.register_forward_hook(self._attn(i)))
             for m in layer.modules():
@@ -103,6 +111,17 @@ class Recorder:
             q = w[:, :, self.positions].float()  # [batch, heads, positions, keys]
             mass = torch.stack([q[..., a:b].sum(-1) for a, b in self.spans], -1).transpose(1, 2)
             self.attn[self._key(i)] = (mass if self.rows else mass[0]).cpu()  # [positions, heads, spans]
+        return hook
+
+    def _heads(self, i):
+        def hook(module, args):
+            key, x = ("heads", i, self.calls[i]), args[0]
+            if key in self.capture:
+                self.messages[key] = x.detach().cpu()
+            if key in self.replace:
+                rep = self.replace[key]
+                return (rep(x) if callable(rep) else rep.to(x.device, x.dtype),)
+            return None
         return hook
 
     def _route(self, i):
