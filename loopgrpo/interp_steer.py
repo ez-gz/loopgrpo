@@ -157,6 +157,9 @@ def collect(args) -> None:
     model = T.load_model(mc).to(args.device).eval()
     d = deltas({i: none[i] for i in both}, true, LAYERS, interp.text_model(model).config.loop_layer_index_end)
     vecs = vectors(d, {i: true[i]["meta"]["fault_line"] for i in d}, {i: true[i]["meta"]["g"] for i in d})
+    for saved in (none, true):  # the states are spent: keep answers and meta only
+        for i in saved:
+            saved[i] = {"answer": saved[i]["answer"], "meta": saved[i]["meta"]}
     t0, done = time.time(), len(targets) - len(todo)
     for rec in todo:
         i = rec["item"]["item_id"]
