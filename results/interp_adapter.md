@@ -7,7 +7,7 @@ Stage D of `docs/interp_plan.md`, on the real model (Transformers, experts packe
 - **The layers after the loop carry almost none of it.** Layers 18–23, which write the answer, keep 0.05. Layers 0–5 keep 0.23.
 - **Attention and the experts each carry part.** Attention alone keeps 0.50 and the experts alone 0.66. Their shares sum past 1, so they overlap rather than split the work.
 - **Inside the loop it is spread out.** Layers 6–8, 9–11 and 12–14 each keep 0.26–0.30, and 15–17 keeps 0.12; these add up to about the whole loop. Per layer, the effect peaks mid-loop and fades toward the output.
-- **At 3 passes, neither adapter acts where the splice reads the line.** For a3 and for a1 run at 3 passes, layers 6–8 keep 0.19–0.20 of the effect and layers 9–17 keep 0.55–0.62, so per layer they are even. Both effects are small (0.19 and 0.33 nats on average) and go both ways.
+- **At 3 passes, neither adapter acts where the splice reads the line.** For a3 and for a1 run at 3 passes, layers 6–8 keep 0.19–0.20 of the effect and layers 9–17 keep 0.55–0.62, so per layer they are even. Layers 18–23 keep 0.03 of a3's. Both effects are small (0.19 and 0.33 nats on average) and go both ways.
 
 ## Setup
 
@@ -77,7 +77,7 @@ Stage D of `docs/interp_plan.md`, on the real model (Transformers, experts packe
 **The test.**
 - **Adapter a3** (`runs/p3_smoke/adapter`, not committed): a1's recipe, trained at 3 passes. It runs here at 3 passes on the same 108 sheets, so passes 2 and 3 get messages.
 - **The prediction.** The splice found the inherited line read in loop layers 6–8 on six-line sheets, and in 6–8 and 9–17 alike on eight-line sheets (`results/interp_pilot.md`, findings 10 and 15). If a3 works by changing how that channel is read, layers 6–8 should carry more of its effect than their 3 of 12 loop layers.
-- **Conditions.** The whole adapter; only the loop layers; only layers 6–8; only layers 9–17.
+- **Conditions.** The whole adapter; only the loop layers; only layers 6–8; only layers 9–17; only layers 18–23.
 
 **Check against the GPU runs.** At 3 passes the two paths agree better than at 1 pass.
 
@@ -98,6 +98,7 @@ Stage D of `docs/interp_plan.md`, on the real model (Transformers, experts packe
 | loop layers 6–17 only | 63 | −3.160 | 0.65 (0.65) | 6 | 2 |
 | layers 6–8 only | 60 | −3.258 | 0.19 (0.21) | 3 | 2 |
 | **layers 9–17 only** | **65** | **−3.142** | **0.62 (0.79)** | **7** | 1 |
+| layers 18–23 only | 59 | −3.244 | 0.03 (0.03) | 0 | 0 |
 
 6. **The prediction fails: layers 6–8 carry only their size's share.**
    - Layers 6–8 alone give 0.19 (median 0.21), and layers 9–17 alone give 0.62 (median 0.79). Per layer that is 0.065 and 0.069.
@@ -109,7 +110,7 @@ Stage D of `docs/interp_plan.md`, on the real model (Transformers, experts packe
    - The two blocks' shares sum to 0.81, past the loop's 0.65, so they overlap.
 8. **Less of a3's effect sits in the loop than of a1's.**
    - The loop layers keep 0.65 of a3's effect at 3 passes, and 0.83 of a1's at 1 pass.
-   - This round did not run layers 0–5 or 18–23 alone, and shares do not add (finding 3). So where the rest sits is open.
+   - Layers 18–23 alone give 0.03 and keep none of the 8 fixes, as for a1 at 1 pass (0.05). Layers 0–5 were not run alone, and shares do not add (finding 3), so where the rest sits is open.
 
 **What this says.** a3 does not act where the splice reads the line. That does not rule out the channel. The messages every loop layer reads at pass 2 are built from pass 1's states at the loop's block boundaries and from its final state. Layers 9–17 feed both, so an adapter there also changes what is written into the messages. This test places the adapter's weights; it does not trace the path their effect takes. That takes the splice run on a3.
 
