@@ -74,6 +74,15 @@ def table(head: list[str], rows: list[list[str]]) -> str:
     return "\n".join(out + ["| " + " | ".join(r) + " |" for r in rows])
 
 
+def rates(got: list[list[dict]]) -> list[str]:
+    """Greedy then sampled accuracy %, one cell per pass count's item rows."""
+    greedy = [sum(int(r["greedy_correct"]) for r in g if r["greedy_correct"] != "") / len(g)
+              if g else None for g in got]
+    sampled = [sum(int(r["n_correct"]) for r in g) / sum(int(r["n_samples"]) for r in g)
+               if g else None for g in got]
+    return [pct(x) for x in greedy] + [pct(x) for x in sampled]
+
+
 def main(d: Path) -> None:
     summary = list(csv.DictReader((d / "sweep_summary.csv").open()))
     items = list(csv.DictReader((d / "items.csv").open()))
@@ -119,14 +128,23 @@ def main(d: Path) -> None:
         for size, where in [(s, w) for s in sizes for w in wheres
                             if any((s, w, p) in groups for p in passes)]:
             got = [groups.get((size, where, p), []) for p in passes]
-            n = max(len(g) for g in got)
-            greedy = [sum(int(r["greedy_correct"]) for r in g if r["greedy_correct"] != "") / len(g)
-                      if g else None for g in got]
-            sampled = [sum(int(r["n_correct"]) for r in g) / sum(int(r["n_samples"]) for r in g)
-                       if g else None for g in got]
-            rows.append([size, where, str(n)] + [pct(x) for x in greedy] + [pct(x) for x in sampled])
+            rows.append([size, where, str(max(len(g) for g in got))] + rates(got))
         print("### noref by where the fault sits: accuracy %, greedy then 8 samples\n")
         print(table(["sheet", "fault", "items"] + [f"g p{p}" for p in passes] + [f"s p{p}" for p in passes],
+                    rows) + "\n")
+
+    sheets = [r for r in items if r["entry"] in SHEETS and r["fault_op"]]
+    if sheets:
+        groups = defaultdict(list)
+        for r in sheets:
+            groups[(r["fault_op"], r["fault_digits"], int(r["passes"]))].append(r)
+        rows = []
+        for op, digits in sorted({k[:2] for k in groups}, key=lambda k: (k[0], len(k[1]), k[1])):
+            got = [groups.get((op, digits, p), []) for p in passes]
+            rows.append([op, digits.replace("x", "×"), str(max(len(g) for g in got))] + rates(got))
+        print("### sheets by the faulty line's operation and operand digits (noref and ref): "
+              "accuracy %, greedy then 8 samples\n")
+        print(table(["op", "digits", "items"] + [f"g p{p}" for p in passes] + [f"s p{p}" for p in passes],
                     rows) + "\n")
 
     lines = {(r["entry"], r["rung"]): int(r["n_lines"]) for r in items if r["n_lines"]}
