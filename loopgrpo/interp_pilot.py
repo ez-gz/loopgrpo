@@ -705,7 +705,8 @@ def splice(args) -> None:
                 runcard.write(out / "runcard.json", kind="interp_splice", passes=args.passes,
                               seed=cfg["seed_base"], config={"model": mc, "from": str(run_dir),
                                                              "patch": str(patch_dir), "specs": specs,
-                                                             "min_effect": args.min_effect, "items": chosen})
+                                                             "min_effect": args.min_effect, "batch": args.batch,
+                                                             "items": chosen})
                 model = T.load_model(mc).to(args.device).eval()
             new = splice_one(model, tok, recs[c["item_id"]], meta, args.device, missing, args.passes, args.batch)
             if new is None:
@@ -714,7 +715,7 @@ def splice(args) -> None:
             path.write_text(json.dumps(res) + "\n")
             print(f"{n + 1}/{len(chosen)} {c['group']} fault {res['meta']['fault_line']} -> "
                   f"{res['meta']['moved_to']}: " + "; ".join(f"{s} f {res[s]['lp_f']:.2f} g {res[s]['lp_g']:.2f}"
-                                                            for s in ("none", "all", *missing[:4]) if s in res)
+                                                            for s in dict.fromkeys(("none", "all", *missing[:4])) if s in res)
                   + f"; {time.time() - t0:.0f} s", flush=True)
         if res:
             results[c["item_id"]] = res
@@ -798,7 +799,7 @@ def main() -> None:
     s.add_argument("--specs", default=",".join(SPLICES), help="splices, REGIONS[:SLOTS][@LAYERS] (splice_mask)")
     s.add_argument("--passes", type=int, default=3, choices=[2, 3])
     s.add_argument("--min-effect", type=float, default=2.0)
-    s.add_argument("--batch", type=int, default=8)
+    s.add_argument("--batch", type=int, default=4, help="8 took the 32 GB Mac under its memory floor")
     s.add_argument("--device", default="mps")
     s.add_argument("--cache-gib", type=float, default=None)
     args = ap.parse_args()

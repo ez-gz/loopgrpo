@@ -16,7 +16,7 @@ Sheets run in right-padded batches of different prompts (interp.Recorder with
 positions per row). The run is bound by reading experts from disk, and a batch
 reads them once.
 
-    python -m loopgrpo.interp_probe collect --n 200     # loads the model
+    python -m loopgrpo.interp_probe collect --n 128     # loads the model
     python -m loopgrpo.interp_probe report
 
 `report` fits ridge probes for each (layer, pass), with folds by sheet:
@@ -359,8 +359,8 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("collect")
     c.add_argument("--out", default="runs/interp_probe")
-    c.add_argument("--n", type=int, default=200)
-    c.add_argument("--batch", type=int, default=8)
+    c.add_argument("--n", type=int, default=128)
+    c.add_argument("--batch", type=int, default=4, help="8 took the 32 GB Mac under its memory floor")
     c.add_argument("--config", default="configs/depth_map.yaml")
     c.add_argument("--entry", default="recheck_v2_noref")
     c.add_argument("--rung", default="recheck_v2:noref@d0.75")
