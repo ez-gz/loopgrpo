@@ -3,7 +3,7 @@
 unscreened items after a day of screening (train_prompt.screen)."""
 import yaml
 
-from loopgrpo import sweep, train_grpo
+from loopgrpo import sweep, train_grpo, train_prompt
 
 
 def test_the_screen_covers_exactly_the_v2_training_stream():
@@ -41,3 +41,15 @@ def test_v2_changes_only_what_the_contract_lists():
     assert [{**t, "n_items": 0} for t in v2["train"]["tasks"]] == [{**t, "n_items": 0} for t in v1["train"]["tasks"]]
     changed = {k for k in v1["grpo"].keys() | v2["grpo"].keys() if v1["grpo"].get(k) != v2["grpo"].get(k)}
     assert changed == {"max_completion_length", "prompts_per_generation", "max_steps", "checkpoint_every"}
+
+
+def test_the_published_screen_covers_the_stream():
+    """results/week2_screen/items.csv, the 64 GB machine's screen (Q8_0, 8
+    samples, 1/3/5 passes), names every stream item at every screened depth:
+    train_prompt.screen stops on any gap. The counts pin the file, so a
+    replaced screen fails here rather than changing what every arm trains on."""
+    from collections import Counter
+    v2 = train_grpo.load_config("configs/week2_v2.yaml")
+    recs = train_grpo.build_records(v2["train"]["tasks"], v2["train"]["seed_base"], seed=0)
+    keep = train_prompt.screen(recs, v2["train"]["screen"])
+    assert Counter(keep.values()) == {"mixed": 2177, "no_signal": 434}
