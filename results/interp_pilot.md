@@ -393,12 +393,16 @@ sheets.
 | rest | 0.26 (0.17) | 0.44 | 14 | 0.12 (0.03) | 6 | 0.34 (0.46) | 3 |
 | everything but rest | 0.58 (0.72) | 0.83 | 23 | 0.56 (0.74) | 22 | 0.59 (0.85) | 6 |
 
+A median here, as in every splice table, is the upper of the two middle sheets when the count is
+even. For layers 6–8 on the new sheets the two middle values are 0.41 and 0.59.
+
 17. **The V and MLP channel holds on 77 sheets over two rungs.** On the new sheets V and MLP alone
     give 0.87 (median 0.94), and the top class matches on 30 of 33. Line f alone gives 0.22: the line
     is still not written at the faulty line.
 18. **Both rung and sample size were at work.**
-    - Layers 6–8 still lead on six-line sheets: 0.46 (median 0.59) against 0.38 for layers 9–17.
-      On eight-line sheets 6–8 falls to 0.34. That part is the rung.
+    - Layers 6–8 still lead on six-line sheets, narrowly: 0.46 against 0.38 for layers 9–17. Alone,
+      they carry the line on 16 and 14 of 32 sheets. On eight-line sheets 6–8 falls to 0.34. That
+      part is the rung.
     - Layers 9–17 give 0.38 here, against 0.23 on the pilot's 10 sheets. The pilot undercounted the
       second copy. That part is sample size.
     - Per sheet (an f share of 0.5 or more carries the line; 32 sheets):
