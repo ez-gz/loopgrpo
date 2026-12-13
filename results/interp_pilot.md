@@ -11,7 +11,8 @@ experts packed, this 32 GB Mac's GPU). Free; no paid compute. Tables: `results/i
   answer and look at the twin's faulty line. A control twin that keeps the fault leaves the answer
   alone. So the messages, not the prompt, carry where the fault is.
 - **Splice.** That conclusion enters mostly through the V and MLP messages into loop layers 6–8;
-  Q and K can be left out. It is spread over the prompt, not written at the faulty line. The
+  Q and K can be left out (V and MLP alone carry 0.80 of the swap's effect). Layers 9–17 hold a
+  second copy on some sheets. It is spread over the prompt, not written at the faulty line. The
   sheet keeps copies of its old answer in later layers and at both the question's and the sheet's
   tokens, so a partial swap often moves nothing. The question's tokens move where the model looks
   but rarely what it concludes (10 sheets, a lead).
@@ -240,7 +241,9 @@ thing.
   splice:
   - loop layers 6–11 one at a time and in halves;
   - the whole swap with one slot left out;
-  - rest against the rest of the prompt, within layers 6–11 only.
+  - rest against the rest of the prompt, within layers 6–11 only;
+  - added 2026-12-13: V and MLP together (Q and K left as the sheet's own), and loop layers 9–17
+    together (6–8 left as the sheet's own).
 - **Noise.** Batch shape moves log P between the two runs: by up to 0.5 nats for the whole swap and
   0.28 for the sheet's own messages. Shares under about 0.05 are within that noise.
 - **Copies.** "Holds a copy" means: when the splice leaves that part as the sheet's own messages,
@@ -254,11 +257,13 @@ thing.
 | one of layers 7 / 8 / 9 / 10 / 11 only | 0.04 / 0.02 / 0.02 / 0.01 / −0.00 | 0.01 / 0.00 / −0.02 / −0.04 / 0.01 | 0 of 10 each | 0.42–0.47, 0.08–0.10 |
 | **loop layers 6–8** | **0.45 (0.39)** | **0.62 (0.59)** | **6 of 10** | 0.17, 0.29 |
 | loop layers 9–11 | 0.01 (0.00) | −0.09 (−0.04) | 0 of 10 | 0.42, 0.10 |
+| loop layers 9–17 (6–8 left as own) | 0.23 (0.04) | 0.48 (0.33) | 3 of 10 | 0.37, 0.14 |
 | loop layers 6–11 (stage 1) | 0.70 (0.72) | 0.84 (0.88) | 9 of 10 | 0.08, 0.33 |
 | whole swap but Q | 1.01 (0.99) | 1.02 (1.00) | 9 of 10 | 0.09, 0.32 |
 | whole swap but K | 0.97 (0.99) | 1.00 (1.00) | 9 of 10 | 0.06, 0.35 |
 | whole swap but V | 0.74 (0.92) | 0.89 (0.94) | 9 of 10 | 0.15, 0.29 |
 | whole swap but MLP | 0.61 (0.75) | 0.78 (0.89) | 8 of 10 | 0.10, 0.33 |
+| **V and MLP only (Q and K left as own)** | **0.80 (0.89)** | **0.95 (1.00)** | **8 of 10** | 0.13, 0.28 |
 | rest, layers 6–11 only | 0.22 (0.04) | 0.23 (0.11) | 2 of 10 | 0.20, 0.27 |
 | everything but rest, layers 6–11 only | 0.24 (0.08) | 0.63 (0.62) | 3 of 10 | 0.38, 0.14 |
 
@@ -273,15 +278,31 @@ thing.
     - Layers 9–11 alone give nothing: at most 0.02 on 9 sheets and 0.17 on one.
     - On 3 sheets, layers 6–8 alone give 0.09 or less while layers 6–11 give 0.53–0.71. There the
       sheet's own messages into layers 9–11 hold a copy.
-    - No splice that leaves out layers 6–8 moved a top class. Tested: each of layers 9–11, layers
-      9–11 together, and layers 12–17 (stage 1).
+    - Layers 9–17 together, with layers 6–8 left as the sheet's own, give 0.23 (median 0.04) for
+      f's result and 0.48 (median 0.33) for g's, and move the top class on 3 of 10 (added
+      2026-12-13).
+      - On 2 of those 3 they give 0.75 and 0.77, where layers 6–8 alone give 0.82 and 0.91. Those
+        sheets carry the line twice, in layers 6–8 and again in 9–17.
+      - Neither 9–11 nor 12–17 alone moves any top class, so the later copy needs both.
+      - On 2 more sheets, layers 9–17 move g's result fully (1.17 and 1.24) but leave f's alone
+        (0.00 and 0.04). The twin's line gains, but the sheet's own line is not pushed down.
+      - On the 3 sheets that need both halves of layers 6–11, layers 9–17 give 0.01 or less.
 11. **V and MLP carry it; Q and K do not.**
     - Leaving Q or K out of the whole swap keeps all of it: 1.01 and 0.97 (medians 0.99).
     - Leaving V out keeps 0.74 (median 0.92). It loses nearly all on 2 sheets (0.01 and 0.18).
     - Leaving MLP out keeps 0.61 (median 0.75). It loses nearly all on 3 sheets (0.01, 0.03 and
       0.14).
     - With stage 1 (V alone 0.07, MLP alone 0.14), neither is enough alone, and each is needed on
-      some sheets. V and MLP without Q and K was not tested.
+      some sheets.
+    - Together they are close to enough (added 2026-12-13).
+      - V and MLP, with Q and K left as the sheet's own, give 0.80 (median 0.89) for f's result
+        and 0.95 (median 1.00) for g's. The top class matches on 8 of 10.
+      - Eight sheets get 0.77 or more, and a ninth 0.60.
+      - On one sheet V and MLP give 0.80, but the top class becomes g's result instead of neither.
+      - One sheet gets 0.01. There V and MLP need Q or K as well: leaving out only Q keeps 1.34,
+        and leaving out only K keeps 1.20. No layer set moves it either (6–8, 9–11 and 9–17 all
+        give 0.00). That sheet holds its line everywhere: any part left as its own keeps the old
+        answer.
     - Attention moves without Q and K too: the share on line f is 0.09 without Q and 0.06 without
       K (0.05 for the whole swap). So the new attention pattern comes from what the V and MLP
       messages feed, not from incoming queries and keys.
@@ -332,7 +353,8 @@ copies are overwritten: 3 of the 10 sheets need all of layers 6–11 at every to
   - The causal test shows the messages are used; no single head was ablated.
   - The splice narrows the channel to the V and MLP messages into loop layers 6–8, with copies in
     later layers and across the prompt. It is 10 sheets on one rung. It tests what is enough plus
-    a few complements; V and MLP without Q and K, and layers 9–17 together, are untested.
+    a few complements. V and MLP together are close to enough; layers 9–17 hold a second,
+    partial copy on 3 of 10 sheets.
 - **"Copies a line" is approximate.** It compares the predicted first-digits token with each line's
   result written without commas. Those tokens are the whole number for results under 1,000.
 - **No neuron view.** "Neuron by neuron" is not the unit used here.
