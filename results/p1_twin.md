@@ -102,6 +102,41 @@ What this says:
 - `first_batch` hashes differ between the two runs by design: the hash covers sampled completion
   tokens. The two runs' item streams match (run cards).
 
+## Addendum (2026-12-13): split by where the fault is
+
+**1-pass training learned to repair last-line faults, not to find earlier ones.** One pass already
+repairs some faults on a sheet's last line. Finding an earlier faulty line is what extra passes buy
+(`results/depth_map.md`; the interp pilot's causal test). Splitting the same eval rows by the
+faulty line's position shows which of the two the adapters learned. Table:
+`results/p1_twin/by_fault.csv`, from `scripts/p1_twin_by_fault.py` (no new compute).
+
+| All recheck sheets | n | base 1 | base 3 | a1 1 | a1 3 | a3 1 | a3 3 | closure (a1 at 1 pass) |
+|---|---|---|---|---|---|---|---|---|
+| fault on the last line | 108 | 17.6 | 52.8 | 54.6 | 64.8 | 27.8 | 60.2 | **1.05** [0.81, 1.35] |
+| fault on an earlier line | 228 | 2.2 | 35.1 | 8.3 | 39.5 | 3.5 | 37.7 | **0.19** [0.09, 0.30] |
+
+- **Last-line faults.** On these, the 1-pass adapter at 1 pass matches the untrained model at 3 passes.
+  - The held-out 6+ line sheets give 1.00 [0.41, 3.0], on 44 sheets.
+  - The held-out 4-line sheets give 0.80 [0.50, 1.17], on 28 sheets.
+- **Earlier-line faults.** It closes about a fifth of the gap.
+  - The held-out 6+ line sheets give 0.21 [0.09, 0.34], on 196 sheets.
+  - The 20 held-out 4-line sheets with an earlier fault give 0.00: none right at 1 pass before
+    training or after. The untrained model at 3 passes gets 45% of them.
+- **The 3-pass adapter shows the same tilt.**
+  - At 3 passes it gains 7.4 points on last-line faults and 2.6 on earlier ones.
+  - At 1 pass it gains 10.2 points on last-line faults and 1.3 on earlier ones.
+- **The training mix explains part of it.**
+  - 75% of the trained rungs' sheets have the fault on the last line: every 3-line noref sheet, and
+    half of the 4-line ref sheets (36 of the 48 held-out sheets of those rungs).
+  - So 30 steps trained mostly on faults that 1 pass can already reach. "1-pass RL cannot learn
+    to find the line" is not shown. What is shown is "it did not, on this mix".
+- **For week 2 (H2a).** The v2 stream spreads faults over lines 3 to n, so it can test this
+  properly.
+  - Report closure separately for last-line and earlier-line faults. A pooled closure mixes a
+    repair the loop does not need with the search it does.
+  - On the earlier-line split, "1-pass training substitutes for loops" means finding the line in
+    one pass.
+
 ## Next
 
 - Step 2 (the depth map on the 64 GB Mac) is running: p1/p3/p5, then p2/p4, then p6.
