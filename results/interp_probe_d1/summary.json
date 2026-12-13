@@ -1,0 +1,49 @@
+{
+ "sheets": 128,
+ "of": 128,
+ "passes": 5,
+ "chance": 0.125,
+ "prior": 0.1562,
+ "prior_auc": 0.6518,
+ "greedy_patterns_1_3_5": {
+  "000": 76,
+  "011": 38,
+  "001": 9,
+  "010": 3,
+  "111": 2
+ },
+ "fault_lines": {
+  "3": 20,
+  "4": 25,
+  "5": 26,
+  "6": 23,
+  "7": 22,
+  "8": 12
+ },
+ "best": {
+  "line_which": {
+   "layer": 21,
+   "pass": 5,
+   "line_which": 0.9375,
+   "line_auc": 0.9876,
+   "shuffled_which": 0.1641,
+   "digit_which": 0.1562
+  },
+  "line_auc": {
+   "layer": 21,
+   "pass": 5,
+   "line_which": 0.9375,
+   "line_auc": 0.9876,
+   "shuffled_which": 0.1641,
+   "digit_which": 0.1562
+  },
+  "digit_which": {
+   "layer": 9,
+   "pass": 2,
+   "line_which": 0.4844,
+   "line_auc": 0.7881,
+   "shuffled_which": 0.1797,
+   "digit_which": 0.2891
+  }
+ }
+}
