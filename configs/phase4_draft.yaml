@@ -95,6 +95,10 @@ lora:
 eval:
   every_steps: 50
   batch_size: 4
+  # Keep the adapter at each eval step (checkpoints/stepN, beside the final
+  # adapter/), so interp can follow the loop's change over training without a
+  # rerun. About 1.6 GB each; pull with `modal_app.py adapters RUN`.
+  save_adapters: true
 tracking:
   wandb_project: loopgrpo
   weave_project: loopgrpo

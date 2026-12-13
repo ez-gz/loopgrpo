@@ -125,6 +125,13 @@ def wanted(path: str) -> bool:
     return p.name in RESULT_FILES or str(p) == JOB_LOG
 
 
+def adapter_file(path: str, run: str) -> bool:
+    """Is this volume path one of the run's adapters: the final one (adapter/)
+    or one kept at an eval step (checkpoints/stepN/)?"""
+    parts = Path(path.lstrip("/")).parts
+    return len(parts) >= 3 and parts[0] == run and parts[1] in ("adapter", "checkpoints")
+
+
 def spent(lines: list[str]) -> dict:
     """Totals over modal_jobs.jsonl, for the cost model and the hour cap."""
     jobs = [json.loads(line) for line in lines if line.strip()]

@@ -555,6 +555,8 @@ def train(args) -> None:
         def on_step_end(self, args, state, control, model=None, **kw):
             if state.global_step % ev["every_steps"] == 0:
                 self.run(model, state.global_step)
+                if ev.get("save_adapters") and state.global_step < state.max_steps:  # the last is adapter/
+                    model.save_pretrained(str(out / "checkpoints" / f"step{state.global_step}"))
 
         def on_train_end(self, args, state, control, model=None, **kw):
             self.run(model, state.global_step)
