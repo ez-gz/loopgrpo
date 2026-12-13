@@ -170,6 +170,27 @@ def sample_row(tok, m: Markers, ids: list[int], row: dict) -> dict:
             "thought": m.thinking_id is not None and m.thinking_id in ids}
 
 
+def gold_first_lp(tok, row: dict, ids: list[int], step_logits, b: int) -> float | None:
+    """Teacher-forced log-probability of the reference answer's first token with
+    a non-space character (` answer` after the prefill), read off greedy
+    decoding's own step logits: they are teacher-forced wherever greedy wrote the
+    reference's tokens before it (on this tokenizer, a lone space). None when it
+    did not, or when appending the answer changes the prompt's tokens.
+
+    Greedy right/wrong flips on borderline items with bf16 batch shape; this is
+    the continuous score beside it, at no cost (interp_pilot's first_lp)."""
+    import torch
+    p = tok(row["prompt"])["input_ids"]
+    full = tok(row["prompt"] + " " + str(json.loads(row["item"])["answer"]))["input_ids"]
+    if full[:len(p)] != p:
+        return None
+    gold = full[len(p):]
+    j = next((j for j, t in enumerate(gold) if tok.decode([t]).strip()), None)
+    if j is None or j >= len(step_logits) or ids[:j] != gold[:j]:
+        return None
+    return float(torch.log_softmax(step_logits[j][b].float(), -1)[gold[j]])
+
+
 STEP_METRICS = ("no_signal", "thinking_after_answer", "shot_echo", "repetition", "clean")
 
 
@@ -274,8 +295,9 @@ def evaluate(model, tok, rows: list[dict], m: Markers, *, max_new_tokens: int,
                            "return_dict_in_generate": True}
                 out = model.generate(**enc, max_new_tokens=max_new_tokens, **gen)
                 new_ids = out.sequences[:, enc["input_ids"].shape[1]:].tolist()
-                for r, ids in zip(chunk, new_ids, strict=True):
-                    scored.append(sample_row(tok, m, _trim(ids, m.cut_ids), r))
+                for b, (r, ids) in enumerate(zip(chunk, new_ids, strict=True)):
+                    scored.append({**sample_row(tok, m, _trim(ids, m.cut_ids), r),
+                                   "gold_first_lp": gold_first_lp(tok, r, ids, out.logits, b)})
                 if i < kl_rows and hasattr(model, "disable_adapter"):
                     # Base logits on the trained model's own tokens: decode
                     # again with the adapter off and every token forced. Only
@@ -311,6 +333,9 @@ def evaluate(model, tok, rows: list[dict], m: Markers, *, max_new_tokens: int,
     res = {"reward": s["accuracy"], "n": len(scored),
            "thinking_after_answer": s["thinking_after_answer"], "shot_echo": s["shot_echo"],
            "clean": s["clean"], "kl": sum(kls) / len(kls) if kls else None}
+    lps = [r["gold_first_lp"] for r in scored if r["gold_first_lp"] is not None]
+    res["gold_first_lp"] = sum(lps) / len(lps) if lps else None
+    res["gold_first_lp_n"] = len(lps)
     for b, rs in sorted(by_bank.items()):
         res[f"reward/{b}"] = metrics.summarize(rs)["accuracy"]
     return res

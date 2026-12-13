@@ -7,7 +7,10 @@
 
 An arm is `base`, `rl<j>` or `sup<j>`, trained at j passes. Each of its run
 directories holds `tf_p<k>.jsonl` per eval pass count k (stack_check tf); several
-directories are seeds, averaged item by item. Writes, counts only:
+directories are seeds, averaged item by item. Writes (counts, or with
+--metric gold_first_lp the mean teacher-forced log-probability of the right
+answer's first digits, train_grpo.gold_first_lp, on the items that have one in
+every cell):
 
     accuracy.csv    right answers by rung (and the primary pool), arm and eval passes
     contrasts.csv   the contract's contrasts on the primary pool, for every one whose
@@ -90,9 +93,11 @@ def own_gain_spread(seeds: dict[Cell, list[dict[str, float]]], base: dict[Cell, 
     return out
 
 
-def load(runs: Path, arms: dict[str, list[str]], items: set[str]) -> dict[Cell, list[dict[str, float]]]:
-    """seeds[(arm, k)] = one {item_id: 0 or 1} per run directory, for every
-    pass count all of the arm's directories were evaluated at."""
+def load(runs: Path, arms: dict[str, list[str]], items: set[str],
+         metric: str = "reward") -> dict[Cell, list[dict[str, float]]]:
+    """seeds[(arm, k)] = one {item_id: value} per run directory (reward: 0 or 1),
+    for every pass count all of the arm's directories were evaluated at. Rows
+    whose metric is missing (None) are left out."""
     seeds = {}
     for arm, dirs in arms.items():
         for k in PASSES:
@@ -104,16 +109,19 @@ def load(runs: Path, arms: dict[str, list[str]], items: set[str]) -> dict[Cell, 
                 rows = [json.loads(x) for x in f.read_text().splitlines()]
                 if {r["item_id"] for r in rows} != items:
                     raise SystemExit(f"{f}: its items are not the eval config's")
-                seeds[(arm, k)].append({r["item_id"]: float(r["reward"]) for r in rows})
+                seeds[(arm, k)].append({r["item_id"]: float(r[metric]) for r in rows
+                                        if r.get(metric) is not None})
     return seeds
 
 
 def summarize(seeds: dict[Cell, list[dict[str, float]]], group: dict[str, str],
               primary: list[str], rng: random.Random) -> tuple[list[dict], list[dict]]:
-    right = {c: {i: sum(r[i] for r in rs) / len(rs) for i in rs[0]} for c, rs in seeds.items()}
+    common = set.intersection(*(set(r) for rs in seeds.values() for r in rs))
+    right = {c: {i: sum(r[i] for r in rs) / len(rs) for i in common} for c, rs in seeds.items()}
     members = defaultdict(list)
     for i, g in group.items():
-        members[g].append(i)
+        if i in common:
+            members[g].append(i)
     pool = [i for g in primary for i in members[g]]
     sets = dict(members) | {"primary pool": pool}
     accuracy = [{"group": g, "arm": arm, "eval_passes": k, "n": len(ids),
@@ -167,6 +175,8 @@ def main() -> None:
     p.add_argument("--runs", default="runs", type=Path)
     p.add_argument("--limit", default=200, type=int)
     p.add_argument("--out", default="results/week2", type=Path)
+    p.add_argument("--metric", default="reward", choices=("reward", "gold_first_lp"),
+                   help="gold_first_lp: rows from evals run after it was added")
     args = p.parse_args()
     arms = {a.split("=")[0]: a.split("=")[1].split(",") for a in args.arm}
     cfg = stack_check.config(argparse.Namespace(config=args.config, set=None))
@@ -174,7 +184,7 @@ def main() -> None:
     missing = set(args.primary) - set(group.values())
     if missing:
         raise SystemExit(f"--primary names tasks the config does not have: {sorted(missing)}")
-    seeds = load(args.runs, arms, set(group))
+    seeds = load(args.runs, arms, set(group), args.metric)
     accuracy, contrasts = summarize(seeds, group, args.primary, random.Random(0))
     args.out.mkdir(parents=True, exist_ok=True)
     write(args.out / "accuracy.csv", accuracy)
