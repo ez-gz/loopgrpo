@@ -78,3 +78,46 @@ def test_routes_and_attention_mass():
     assert mass.shape == (1, model.config.num_attention_heads, len(SPANS))
     total = mass.sum(-1)  # the spans cover every key; what is missing went to the sink
     assert bool(((total > 0) & (total <= 1 + 1e-5)).all())
+
+
+def test_a_batch_of_splices_matches_its_single_runs():
+    """rows=True keeps each run of a batch apart, and a function replacement
+    sees the layer's own messages: splicing a donor in everywhere is the whole
+    swap, splicing nowhere is no swap, and a batch row equals its single run."""
+    model = looped(3).eval()
+    keys = {(layer, 3) for layer in range(12)}
+    donor, _ = record(model, ids(5), capture=keys)
+    _, own_logits = record(model, ids(6))
+    _, swapped_logits = record(model, ids(6), replace=donor.messages)
+    half = torch.zeros(1, T, 4, 1, dtype=torch.bool)
+    half[:, : T // 2] = True
+    masks = torch.stack([torch.zeros_like(half[0]), torch.ones_like(half[0]), half[0]])  # [3, T, 4, 1]
+    splice = {k: (lambda out, m=donor.messages[k]: torch.where(masks, m.to(out), out)) for k in keys}
+    x = ids(6).repeat(3, 1)
+    with torch.no_grad(), interp.Recorder(model, positions=[T - 1], spans=SPANS, replace=splice, rows=True) as rec:
+        logits = model(input_ids=x, use_cache=False).logits[:, -1]
+    assert torch.allclose(logits[0], own_logits, atol=1e-4)
+    assert torch.allclose(logits[1], swapped_logits, atol=1e-4)
+    assert not torch.allclose(logits[2], logits[0], atol=1e-4) and not torch.allclose(logits[2], logits[1], atol=1e-4)
+    assert rec.attn[(10, 3)].shape == (3, 1, model.config.num_attention_heads, len(SPANS))
+    assert rec.resid[(17, 3)].shape[:2] == (3, 1) and rec.routes[(10, 3)].shape[:2] == (3, 1)
+
+
+def test_positions_per_row_read_a_padded_batch_of_prompts_like_single_runs():
+    """A batch of different prompts, right-padded to one length, read at each
+    row's own positions: every record equals the prompt's single run there,
+    because the model is causal and padding comes after what is read."""
+    model = looped(3).eval()
+    lengths, pos = [T, T - 6, T - 11], [[T - 1, 3], [T - 7, 0], [T - 12, 5]]
+    prompts = [ids(7 + n)[:, :L] for n, L in enumerate(lengths)]
+    x = torch.stack([torch.nn.functional.pad(p[0], (0, T - p.shape[1]), value=1) for p in prompts])
+    with torch.no_grad(), interp.Recorder(model, positions=pos, rows=True) as rec:
+        model(input_ids=x, use_cache=False)
+    for n, p in enumerate(prompts):
+        with torch.no_grad(), interp.Recorder(model, positions=pos[n]) as one:
+            model(input_ids=p, use_cache=False)
+        for key in ((0, 1), (6, 1), (17, 3), (23, 1)):
+            assert torch.allclose(rec.resid[key][n], one.resid[key], atol=1e-4), (n, key)
+        assert torch.equal(rec.routes[(10, 2)][n], one.routes[(10, 2)])
+        assert torch.allclose(rec.depth[(9, 3)][n], one.depth[(9, 3)], atol=1e-4)
+    assert rec.resid[(17, 3)].shape[:2] == (3, 2)

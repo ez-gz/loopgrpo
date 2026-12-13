@@ -20,7 +20,14 @@ every other layer is called once. `p` (pass 2 on) is the pass the messages feed.
 Pass `replace={(loop_layer, p): messages}` to give pass p's loop layer the
 messages of another run, as captured with `capture={(loop_layer, p), ...}`
 into `rec.messages`. Messages are [batch, tokens, 4, hidden], so donor and
-receiver must have the same tokenised length.
+receiver must have the same tokenised length. A replacement may instead be a
+function of the layer's own messages that returns the ones to use: a splice.
+
+With `rows=True` every record keeps the batch dimension first ([batch,
+positions, ...]), for a batch of runs of one prompt under different
+replacements. `positions` may then be a list per row instead, for a batch of
+different prompts (right-padded: the model is causal, so padding cannot reach
+the positions read); attention spans are not read then.
 
 One forward, one prompt: the recorder counts calls, so it is built per forward.
 """
@@ -33,12 +40,17 @@ def text_model(model):
 
 
 class Recorder:
-    def __init__(self, model, positions: list[int], spans: list[tuple[int, int]] | None = None,
-                 capture: set | None = None, replace: dict | None = None):
+    def __init__(self, model, positions: list, spans: list[tuple[int, int]] | None = None,
+                 capture: set | None = None, replace: dict | None = None, rows: bool = False):
         self.lm = text_model(model)
         cfg = self.lm.config
         self.loop = range(cfg.loop_layer_index_start, cfg.loop_layer_index_end)
-        self.positions, self.spans = list(positions), spans
+        self.positions, self.spans, self.rows = list(positions), spans, rows
+        self.index = None  # [rows, positions]: each row's own positions
+        if positions and isinstance(positions[0], (list, tuple)):
+            if not rows or spans is not None:
+                raise ValueError("positions per row need rows=True and no spans")
+            self.index = torch.tensor([list(p) for p in positions])
         self.capture, self.replace = set(capture or ()), dict(replace or {})
         self.resid, self.routes, self.attn, self.depth, self.messages = {}, {}, {}, {}, {}
         self.calls, self.message_calls, self.handles = {}, {}, []
@@ -65,10 +77,18 @@ class Recorder:
     def _count(self, i):
         def hook(module, args):
             self.calls[i] = self.calls.get(i, 0) + 1
+            self.batch = args[0].shape[0]
         return hook
 
+    def _take(self, t):
+        """t [batch, tokens, ...] at the positions read."""
+        if self.index is not None:
+            idx = self.index.to(t.device)
+            return t[torch.arange(len(idx), device=t.device)[:, None], idx]
+        return t[:, self.positions] if self.rows else t[0, self.positions]
+
     def _at(self, t):
-        return t[0, self.positions].detach().float().cpu()
+        return self._take(t).detach().float().cpu()
 
     def _resid(self, i):
         def hook(module, args, out):
@@ -80,15 +100,15 @@ class Recorder:
             w = out[1]  # [batch, heads, queries, keys], sink mass already left out
             if w is None or self.spans is None:
                 return
-            q = w[0, :, self.positions].float()  # [heads, positions, keys]
-            mass = torch.stack([q[..., a:b].sum(-1) for a, b in self.spans], -1)
-            self.attn[self._key(i)] = mass.transpose(0, 1).cpu()  # [positions, heads, spans]
+            q = w[:, :, self.positions].float()  # [batch, heads, positions, keys]
+            mass = torch.stack([q[..., a:b].sum(-1) for a, b in self.spans], -1).transpose(1, 2)
+            self.attn[self._key(i)] = (mass if self.rows else mass[0]).cpu()  # [positions, heads, spans]
         return hook
 
     def _route(self, i):
         def hook(module, args, out):
-            idx = out[2].reshape(-1, out[2].shape[-1])  # [tokens, top_k]
-            self.routes[self._key(i)] = idx[self.positions].cpu()
+            idx = out[2].reshape(self.batch, -1, out[2].shape[-1])  # [batch, tokens, top_k]
+            self.routes[self._key(i)] = self._take(idx).cpu()
         return hook
 
     def _message(self, module, args, kwargs, out):
@@ -100,7 +120,8 @@ class Recorder:
         if (loop_layer, p) in self.capture:
             self.messages[(loop_layer, p)] = out.detach().cpu()
         if (loop_layer, p) in self.replace:
-            return self.replace[(loop_layer, p)].to(out.device, out.dtype)
+            rep = self.replace[(loop_layer, p)]
+            return rep(out) if callable(rep) else rep.to(out.device, out.dtype)
         return None
 
 

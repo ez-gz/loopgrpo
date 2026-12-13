@@ -55,7 +55,7 @@ behaviour. The open questions are *inside* the passes.
     rather than carrying it.
   - Blayney et al. (2604.11791): recurrent blocks approach fixed points, and their attention heads
     then behave the same across recurrences.
-  - Samsung (2610.18127): pass-by-pass "settling", top-1 flips, and attention to the answer span.
+  - Olszowiec et al. (2610.18127): pass-by-pass "settling", top-1 flips, and attention to the answer span.
   - Lu et al. (2507.02199): the logit lens on Huginn is discontinuous, with little sign of a
     latent chain of thought.
 - **Small looped models on algorithmic tasks:** the clearest positive results.
@@ -112,7 +112,10 @@ every layer of every pass.
    the top units. This is the "which units matter at which pass" map.
 
 **D. Weights, once RL adapters exist.**
-1. The SVD of each LoRA ΔW, and the share of the update in loop layers and message gates.
+1. The SVD of each LoRA ΔW, and the share of the update in loop layers against the rest. The
+   adapters never touch the message gates or queries (LoRA targets the attention projections and
+   the experts, `configs/phase4_draft.yaml`), so whether RL changes the inter-pass channel itself
+   would need an adapter on the gates.
 2. Activations along the top ΔW directions, per pass.
 3. The question that ties this to H1–H3: does RL move the onsets of B earlier by a pass?
 
@@ -137,7 +140,7 @@ that C singles out, such as one loop layer's MLP on the task's distribution.
 | Stage | Where | Cost |
 |---|---|---|
 | Hooks, ablations and their tests | tiny random-weight model, CPU | free |
-| Pilot: A on a handful of sheets | this Mac, real model with packed experts | free; speed to be measured |
+| Pilot: A on a handful of sheets | real model with packed experts on the 32 GB Mac, run while it is otherwise idle (it swaps while in use) | free; 6.5 min a sheet for all five pass counts, about 2 min for one 5-pass forward, 5.7 min a sheet for the patch test |
 | Collection for B and C, ~1,000 sheets at 5 passes | Modal (RTX PRO 6000, dense), or the 64 GB Mac after the screen | under $3 on Modal; free on the Mac |
 | D | after week-2 v2 adapters exist | free (CPU) |
 
