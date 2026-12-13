@@ -7,7 +7,7 @@ Stage D of `docs/interp_plan.md`, on the real model (Transformers, experts packe
 - **The layers after the loop carry almost none of it.** Layers 18–23, which write the answer, keep 0.05. Layers 0–5 keep 0.23.
 - **Attention and the experts each carry part.** Attention alone keeps 0.50 and the experts alone 0.66. Their shares sum past 1, so they overlap rather than split the work.
 - **Inside the loop it is spread out.** Layers 6–8, 9–11 and 12–14 each keep 0.26–0.30, and 15–17 keeps 0.12; these add up to about the whole loop. Per layer, the effect peaks mid-loop and fades toward the output.
-- **The 3-pass adapter, at 3 passes, does not act where the splice reads the line.** Layers 6–8 keep 0.19 of a3's effect and layers 9–17 keep 0.62, so per layer they are even. a3's effect is small: 0.19 nats on average, with 18 sheets moving up and 18 down.
+- **At 3 passes, neither adapter acts where the splice reads the line.** For a3 and for a1 run at 3 passes, layers 6–8 keep 0.19–0.20 of the effect and layers 9–17 keep 0.55–0.62, so per layer they are even. Both effects are small (0.19 and 0.33 nats on average) and go both ways.
 
 ## Setup
 
@@ -113,9 +113,34 @@ Stage D of `docs/interp_plan.md`, on the real model (Transformers, experts packe
 
 **What this says.** a3 does not act where the splice reads the line. That does not rule out the channel. The messages every loop layer reads at pass 2 are built from pass 1's states at the loop's block boundaries and from its final state. Layers 9–17 feed both, so an adapter there also changes what is written into the messages. This test places the adapter's weights; it does not trace the path their effect takes. That takes the splice run on a3.
 
+## Round 4: the 1-pass adapter at 3 passes
+
+**The test.** a1, trained at 1 pass, run at 3 passes with round 3's conditions. At 3 passes its effect can reach the messages, which it never saw in training. If round 3's split comes from training at 3 passes, a1 should split differently. The base model run is round 3's (same sheets, same passes).
+
+**Check against the GPU runs.** Whole a1 at 3 passes: 67 right on the Mac and 70 on the GPU, the same verdict on 95 of 108.
+
+**a1's effect at 3 passes is also small and goes both ways.** It lifts the mean log P by 0.33 nats (−3.260 → −2.928). 33 sheets move by 1 nat or more, 18 up and 15 down. It fixes 10 sheets and breaks 2.
+
+| a1 at 3 passes, 108 sheets | right | mean log P | share: mean (median), 33 sheets | fixed | broken |
+|---|---:|---:|---|---:|---:|
+| base model | 59 | −3.260 | 0 | 0 | 0 |
+| whole adapter | 67 | −2.928 | 1 | 10 | 2 |
+| loop layers 6–17 only | 64 | −3.080 | 0.56 (0.77) | 7 | 2 |
+| layers 6–8 only | 61 | −3.255 | 0.20 (0.16) | 4 | 2 |
+| **layers 9–17 only** | 64 | −3.233 | **0.55 (0.71)** | 7 | 2 |
+
+9. **a1 splits like a3.**
+   - Layers 6–8 alone give 0.20 (median 0.16), and layers 9–17 alone give 0.55 (median 0.71). Per layer that is 0.066 and 0.062.
+   - On sheets of 6 or more lines, layers 6–8 give 0.05 and 9–17 give 0.56 (16 sheets).
+   - Layers 6–8 give more than 9–17 on 11 of the 33 sheets.
+10. **Per layer, the loop is even in every run.**
+    - Layers 6–8 and 9–17 carry about the same a layer for a1 at 1 pass (0.09 and 0.08, from round 2's blocks), a3 at 3 passes (0.065 and 0.069) and a1 at 3 passes (0.066 and 0.062).
+    - Training depth does not move this, at least for these two small adapters.
+    - The loop's share of a1 falls from 0.83 at 1 pass to 0.56 at 3 passes. Shares do not add, so this does not say where the rest went.
+
 ## What this does and does not show
 
 - **One small adapter.** a1 is a 30-step smoke run, not a week-2 adapter. Week 2's adapters (300 steps, three seeds) are the real test.
 - **One depth, one fault position.** All runs are at 1 pass, on last-line faults, where a1 closed the depth gap. On earlier-line faults a1 closed only 0.19 of it, and these runs do not say why.
 - **Activations, not weights.** This switches parts of the adapter on and off. It does not read the weight changes.
-- **No messages at 1 pass.** The splice (`results/interp_pilot.md`) found that the inherited line enters through V and MLP messages into loop layers 6–8, at 3 passes. At 1 pass there are no messages, so this is a different mechanism. Round 3 tests the prediction with a3 at 3 passes, where it fails (finding 6).
+- **No messages at 1 pass.** The splice (`results/interp_pilot.md`) found that the inherited line enters through V and MLP messages into loop layers 6–8, at 3 passes. At 1 pass there are no messages, so this is a different mechanism. Round 3 tests the prediction with a3 at 3 passes, where it fails (finding 6); a1 at 3 passes gives the same (round 4).
