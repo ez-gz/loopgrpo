@@ -39,8 +39,9 @@ def conditions(config, names: list[str]) -> dict[str, tuple | None]:
              "post": (set(range(end, n)), packed_lora.PARTS), "attn": (None, ("attn",)),
              "experts": (None, ("experts",))}
     for name in names:
-        if name.startswith("layers:"):  # layers:6+7+8
-            every[name] = ({int(i) for i in name.split(":")[1].split("+")}, packed_lora.PARTS)
+        if name.startswith("layers:"):  # layers:6+7+8, or layers:6+7+8/attn for one part
+            spec, _, part = name.partition("/")
+            every[name] = ({int(i) for i in spec.split(":")[1].split("+")}, (part,) if part else packed_lora.PARTS)
     return {name: every[name] for name in names}
 
 
@@ -189,7 +190,7 @@ def main() -> None:
     r.add_argument("--passes", type=int, required=True)
     r.add_argument("--out", required=True)
     r.add_argument("--conditions", default="base,whole,pre,loop,post,attn,experts",
-                   help="base, whole, pre, loop, post, attn, experts, layers:6+7+8")
+                   help="base, whole, pre, loop, post, attn, experts, layers:6+7+8, layers:6+7+8/attn")
     r.add_argument("--fault", default="last", choices=["last", "earlier", "all"])
     r.add_argument("--config", default="configs/p1_twin_eval.yaml")
     r.add_argument("--limit", type=int, default=48)

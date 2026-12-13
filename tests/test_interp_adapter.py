@@ -26,8 +26,10 @@ def adapter(tmp_path_factory):
 def test_each_condition_runs_the_adapter_part_it_names(adapter):
     model, tok = looped(3).eval(), CharTok()
     lays = [Q.prepare(tok, r, prompt.model_meta()) for r in records(3)]
-    conds = A.conditions(model.config, ["base", "whole", "pre", "loop", "post", "attn", "experts", "layers:6+7"])
+    conds = A.conditions(model.config, ["base", "whole", "pre", "loop", "post", "attn", "experts", "layers:6+7",
+                                        "layers:6+7/attn", "layers:6+7/experts"])
     assert conds["loop"][0] == set(range(6, 18)) and conds["layers:6+7"][0] == {6, 7}
+    assert conds["layers:6+7/attn"] == ({6, 7}, ("attn",)) and conds["layers:6+7/experts"] == ({6, 7}, ("experts",))
     got = {name: A.run_condition(model, lays, adapter, cond, 3, "cpu", 0, batch=2) for name, cond in conds.items()}
     _, plain = Q.forward(model, lays, 3, "cpu", 0)  # nothing left on: the base model
     for s, p in zip(got["base"], plain, strict=True):
