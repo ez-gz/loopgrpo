@@ -292,8 +292,9 @@ swap, and splits rest from sheet within layers 6–11.
 
 ## Next
 
-- **Stage B (probes), running.** 128 sheets of the same rung, batched 4 to a forward: about 3 hours
-  on this Mac. Write-up in `results/interp_probe.md`.
+- **Stage B (probes), done.** `results/interp_probe.md`, from 128 sheets of the same rung.
+  - The late layers recognise the faulty line from its own tokens even at 1 pass.
+  - The answer position learns which line it is only over passes.
 - **Splice stage 2, queued after it.** Loop layers 6–11 one at a time and in halves, the whole swap
   with one slot left out, and rest against sheet within layers 6–11.
 - **Head ablation.** Resample-ablate layer 7 heads 1 and 17 and layer 17 heads 1, 2 and 8 at passes
