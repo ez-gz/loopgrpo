@@ -103,6 +103,31 @@ def test_a_batch_of_splices_matches_its_single_runs():
     assert rec.resid[(17, 3)].shape[:2] == (3, 1) and rec.routes[(10, 3)].shape[:2] == (3, 1)
 
 
+def test_swapping_heads_is_exact_and_kept_to_its_layer_pass_and_row():
+    """("heads", layer, call) is what the layer's output projection reads: a
+    run's own heads change nothing; another run's change that layer from that
+    pass on and nothing before; a mask per row swaps one head in one row."""
+    model = looped(3).eval()
+    key = ("heads", 10, 2)
+    attn = interp.text_model(model).layers[10].self_attn
+    donor, _ = record(model, ids(5), capture={key})
+    own, own_logits = record(model, ids(6), capture={key})
+    assert donor.messages[key].shape == (1, T, attn.num_heads * attn.head_dim)
+    _, same_logits = record(model, ids(6), replace={key: own.messages[key]})
+    assert torch.equal(same_logits, own_logits)
+    swapped, swapped_logits = record(model, ids(6), replace={key: donor.messages[key]})
+    assert not torch.allclose(swapped_logits, own_logits, atol=1e-4)
+    assert torch.equal(swapped.resid[(10, 1)], own.resid[(10, 1)]) and torch.equal(swapped.resid[(9, 2)], own.resid[(9, 2)])
+    assert not torch.allclose(swapped.resid[(10, 2)], own.resid[(10, 2)], atol=1e-4)
+    m = torch.zeros(2, 1, attn.num_heads * attn.head_dim, dtype=torch.bool)
+    m[1, :, :attn.head_dim] = True  # head 0, row 1
+    one = {key: lambda x: torch.where(m, donor.messages[key].to(x), x)}
+    with torch.no_grad(), interp.Recorder(model, positions=[T - 1], replace=one, rows=True):
+        logits = model(input_ids=ids(6).repeat(2, 1), use_cache=False).logits[:, -1]
+    assert torch.allclose(logits[0], own_logits, atol=1e-4)
+    assert not torch.allclose(logits[1], own_logits, atol=1e-4) and not torch.allclose(logits[1], swapped_logits, atol=1e-4)
+
+
 def test_positions_per_row_read_a_padded_batch_of_prompts_like_single_runs():
     """A batch of different prompts, right-padded to one length, read at each
     row's own positions: every record equals the prompt's single run there,

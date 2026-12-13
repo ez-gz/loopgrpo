@@ -23,6 +23,10 @@ model (Transformers, experts packed, this 32 GB Mac's GPU). Free; no paid comput
   - When it answers wrong at 3 or 5 passes, it finds the line on 38–48% in loop layers 8–17, and
     on 63–74% at layers 21–22.
   - About half of the wrong answers are not a failure to spot the line.
+- **On 8-line sheets** (128 more, from the 64 GB machine), the line verdict replicates.
+  - After the loop it is sharper: 0.93 by pass 5.
+  - The answer position never learns which line: group means 0.15–0.23, against 0.16 for line number alone.
+  - Wrong answers there have the verdict after the loop (87–90%), but not in the loop's states (21–41%).
 
 **Line probe** (from each line's end: is this the faulty line?). Mean over the layers of each group,
 with the range of single layers in brackets. A pass is shown only where the run has that layer at
@@ -93,6 +97,43 @@ digits over the faulty line's printed ones. Spearman is 0.54–0.70 at 3 and 5 p
    gives, and shuffled labels give chance. So the loop's numbers measure computation, not a feature of how faulty lines
    are printed.
 
+## Replication on the 8-line rung (added 2026-12-13)
+
+**The run.** On the 64 GB machine (queue job `interp_probe_d1`, same code; tables `results/interp_probe_d1/`):
+- **Sheets.** 128 eight-line noref sheets from `recheck_v2:noref@d1`, with faults on lines 3–8.
+- **Baselines.** Chance is 1/8, and line number alone finds 0.16 (AUC 0.65).
+- **Accuracy.** The model is right on 43 sheets at 3 passes and 49 at 5 (six-line: 68 and 75). 76 sheets are never right.
+
+| found, mean over the layer group | six-line: pass 1 → 5 | eight-line: pass 1 → 5 |
+|---|---|---|
+| line probe, loop layers 6–11 | 0.55 → 0.73 | 0.40 → 0.55 |
+| line probe, loop layers 12–17 | 0.62 → 0.74 | 0.48 → 0.60 |
+| **line probe, layers 21–22** (AUC) | 0.86 → 0.88 (0.94–0.95) | **0.86 → 0.93** (0.96–0.98) |
+| line probe, layer 23 | 0.54 → 0.57 | 0.72 → 0.84 |
+| answer probe, loop layers 6–11 | 0.27 → 0.46 | 0.23 → 0.20 |
+| **answer probe, layers 12–16** | 0.29 → **0.51** | 0.19 → **0.19** |
+| line number alone | 0.32 | 0.16 |
+
+| line probe, found, at 3 and 5 passes | six-line | eight-line |
+|---|---|---|
+| right answers, loop layers 8–17 | 0.91–0.99 | 0.91–0.98 |
+| wrong answers, loop layers 8–17 | 0.38–0.48 | 0.21–0.41 |
+| **wrong answers, layers 21–22** | 0.63–0.74 | **0.87–0.90** |
+
+5. **The line verdict replicates, and after the loop it is sharper.**
+   - Before the loop, the line probe finds about what line number alone gives.
+   - In the loop it grows with passes, by 0.12–0.15 from pass 1 to 5, as on six-line sheets.
+   - After the loop, layers 21–22 find the faulty line on 0.86–0.93 of sheets (AUC up to 0.99), and layer 23 on 0.72–0.84.
+6. **On 8-line sheets the answer position never learns which line.**
+   - Group means of the answer probe stay at 0.15–0.23 at every pass (single layers 0.14–0.29), the level of line number alone (0.16).
+   - On six-line sheets it rose to 0.46–0.51 by pass 5.
+   - Part of this may be the probe: 8 classes on 128 sheets leaves 16 sheets a class. And the model is right far less often here.
+7. **Wrong answers have the verdict after the loop, but not in it.**
+   - At 3 and 5 passes, layers 21–22 find the faulty line on 87–90% of wrong answers. Loop layers 8–17 find it on 21–41%.
+   - Right answers come with the loop's verdict (91–98%).
+   - So what separates right from wrong is the loop's own verdict, not whether the model can check a line. The sharp post-loop verdict is never fed back.
+   - This is finding 2 with a wider gap: the longer the sheet, the more the loop's verdict is the bottleneck.
+
 ## What this does and does not show
 
 - **A probe shows information, not use.** The patch and splice tests (`results/interp_pilot.md`)
@@ -101,8 +142,8 @@ digits over the faulty line's printed ones. Spearman is 0.54–0.70 at 3 and 5 p
   a comparison across the sheet.
 - **Selection.** The sheets still wrong at 3 or 5 passes are the harder ones. Most sheets wrong at
   pass 1 are right by pass 3, so the pass-1 and pass-3 wrong groups are different sets.
-- **Small, one rung.** 128 sheets of one 6-line rung. The answer probe is 6-way on 128 sheets, so
-  its single-layer values are noisy. The group means are the safer read.
+- **Small, two rungs.** 128 sheets each of one 6-line and one 8-line rung. The answer probe is 6-
+  or 8-way on 128 sheets, so its single-layer values are noisy. The group means are the safer read.
 - **Batch noise** (see Setup). Batch shape alone flips 4 of 54 pilot cases, so single sheets near
   the boundary can change label. The group-level differences above are far larger.
 
@@ -117,6 +158,8 @@ digits over the faulty line's printed ones. Spearman is 0.54–0.70 at 3 and 5 p
 - **A falsifiable prediction for stage D.** If GRPO's gains come from carrying the verdict, its
   weight changes should concentrate in loop layers 6–16, not in layers 18–23 where the verdict is
   already sharp. The splice test points to layers 6–11, and this probe to 6–16.
+  - The 1-pass smoke adapter fits this, at activation level. Its effect sits in loop layers 6–14, peaking at 12–14, with 0.01 a layer in 18–23 (`results/interp_adapter.md`). It is trained at 1 pass, so it is not yet the test.
+  - The 3-pass smoke adapter, run at 3 passes, keeps 0.65 of its effect in loop layers 6–17, about evenly per layer between 6–8 and 9–17. Layers 18–23 alone keep 0.03. Its effect is small (0.19 nats on average), so this is a weak test (`results/interp_adapter.md`, round 3).
 - **Eval noise floor.** bf16 batch shape alone flips greedy correctness on 4 of 54 pilot cases, on
   sheets near the boundary. Compare pass counts and adapters on the same batching, and treat small
   greedy-accuracy differences on borderline items as noise.

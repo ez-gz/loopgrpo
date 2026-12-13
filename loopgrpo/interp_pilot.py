@@ -610,13 +610,40 @@ def splice_mask(spec: str, ctx: dict, n_loop: int):
     return mask, set(covered if covered is not None else (int(i) for i in layers.split("+")))
 
 
+def head_mask(spec: str, lm) -> dict:
+    """The heads a head swap takes from the twin: {layer: [heads * head_dim] bool}.
+
+    spec is h:LAYER.HEAD joined by +, LAYER the model's own layer number (a loop
+    layer, as in the attention tables) and HEAD a head or * for all of a layer's;
+    h:* is every head of every loop layer."""
+    import torch
+    loop = range(lm.config.loop_layer_index_start, lm.config.loop_layer_index_end)
+    body = spec.removeprefix("h:")
+    picks = [(la, "*") for la in loop] if body == "*" else [p.split(".") for p in body.split("+")]
+    on = {}
+    for la, h in picks:
+        if int(la) not in loop:
+            raise ValueError(f"head swap {spec!r}: layer {la} is not a loop layer")
+        attn = lm.layers[int(la)].self_attn
+        m = on.setdefault(int(la), torch.zeros(attn.num_heads, dtype=torch.bool))
+        if h == "*":
+            m[:] = True
+        elif int(h) in range(attn.num_heads):
+            m[int(h)] = True
+        else:
+            raise ValueError(f"head swap {spec!r}: layer {la} has {attn.num_heads} heads")
+    return {la: m.repeat_interleave(lm.layers[la].self_attn.head_dim) for la, m in on.items()}
+
+
 def splice_one(model, tok, rec: dict, meta, device: str, specs: list[str], passes: int = 3,
                batch: int = 8) -> dict | None:
     """The fault-moving twin's pass-`passes` messages, spliced into the sheet only
     where each spec says (`splice_mask`), the rest the sheet's own. Passes before
     are not patched, so the sheet's own messages are what the layer computes:
     each splice is a mask applied in the hook, and `batch` splices share one
-    forward. None when the twin cannot be built (`_twin`)."""
+    forward. A spec h:... instead swaps in the twin's pass-`passes` output of
+    some attention heads, at every token (`head_mask`). None when the twin
+    cannot be built (`_twin`)."""
     import torch
     ctx = _twin(tok, rec, meta, "move")
     if ctx is None:
@@ -624,17 +651,24 @@ def splice_one(model, tok, rec: dict, meta, device: str, specs: list[str], passe
     lm = interp.text_model(model)
     n_loop = lm.config.loop_layer_index_end - lm.config.loop_layer_index_start
     keys = {(i, passes) for i in range(n_loop)}
-    twin_out, messages = _runs(model, ctx, ctx["twin"]["ids"], passes, device, capture=keys)
-    masks = {s: splice_mask(s, ctx, n_loop) for s in specs}
+    heads = {s: head_mask(s, lm) for s in specs if s.startswith("h:")}
+    head_keys = {("heads", la, passes) for h in heads.values() for la in h}
+    twin_out, messages = _runs(model, ctx, ctx["twin"]["ids"], passes, device, capture=keys | head_keys)
+    masks = {s: (None, set()) if s in heads else splice_mask(s, ctx, n_loop) for s in specs}
+    off = torch.zeros(len(ctx["own"]["ids"]), len(MESSAGES), dtype=torch.bool)
     res = {"meta": ctx["meta"], "twin": twin_out[0]}
     for at in range(0, len(specs), batch):
         chunk = specs[at:at + batch]
         replace = {}
         for i, p in keys:
-            m = torch.stack([masks[s][0] if i in masks[s][1] else torch.zeros_like(masks[s][0])
-                             for s in chunk])[..., None]  # [rows, tokens, 4, 1]
+            m = torch.stack([masks[s][0] if i in masks[s][1] else off for s in chunk])[..., None]  # [rows, tokens, 4, 1]
             replace[(i, p)] = (lambda out, m=m, d=messages[(i, p)]:
                                torch.where(m.to(out.device), d.to(out.device, out.dtype), out))
+        for key in head_keys:
+            none = torch.zeros_like(next(h[key[1]] for h in heads.values() if key[1] in h))
+            m = torch.stack([heads.get(s, {}).get(key[1], none) for s in chunk])[:, None]  # [rows, 1, width]
+            replace[key] = (lambda x, m=m, d=messages[key]:
+                            torch.where(m.to(x.device), d.to(x.device, x.dtype), x))
         rows = _runs(model, ctx, ctx["own"]["ids"], passes, device, rows=len(chunk), replace=replace)[0]
         res |= dict(zip(chunk, rows, strict=True))
     del messages
@@ -685,6 +719,10 @@ def splice(args) -> None:
     own_key, swap_key = f"own{args.passes}", f"p{args.passes}"
     chosen = []
     for c in card["config"]["items"]:
+        if not args.patch:  # every sheet of the groups; the whole swap's own effect filters below
+            if c["group"] in args.groups.split(","):
+                chosen.append(c)
+            continue
         path = patch_dir / (c["item_id"].replace("/", "__") + ".json")
         res = json.loads(path.read_text()) if path.exists() else None
         if res and max(abs(res[swap_key][k] - res[own_key][k]) for k in ("lp_f", "lp_g")) >= args.min_effect:
@@ -704,7 +742,7 @@ def splice(args) -> None:
             if model is None:  # only when a splice is left to run: a table rebuild keeps the run card
                 runcard.write(out / "runcard.json", kind="interp_splice", passes=args.passes,
                               seed=cfg["seed_base"], config={"model": mc, "from": str(run_dir),
-                                                             "patch": str(patch_dir), "specs": specs,
+                                                             "patch": args.patch or None, "specs": specs,
                                                              "min_effect": args.min_effect, "batch": args.batch,
                                                              "items": chosen})
                 model = T.load_model(mc).to(args.device).eval()
@@ -719,6 +757,9 @@ def splice(args) -> None:
                   + f"; {time.time() - t0:.0f} s", flush=True)
         if res:
             results[c["item_id"]] = res
+    if not args.patch:  # the patch test's rule, read off this run's own whole swap
+        results = {i: res for i, res in results.items()
+                   if max(abs(res["all"][k] - res["none"][k]) for k in ("lp_f", "lp_g")) >= args.min_effect}
     report_dir = Path(args.report_out)
     report_dir.mkdir(parents=True, exist_ok=True)
     _write(report_dir / "splice.csv", splice_rows(results, specs, args.min_effect))
@@ -737,6 +778,9 @@ def collect(args) -> None:
     entry = next(e for e in cfg["banks"] if e["name"] == args.entry)
     counts = {g: int(n) for g, n in (kv.split("=") for kv in args.counts.split(","))}
     chosen = pick(Path(args.items), args.entry, args.rung, counts)
+    if args.skip:  # sheets another run already has
+        done = {c["item_id"] for c in json.loads(Path(args.skip).read_text())["config"]["items"]}
+        chosen = [c for c in chosen if c["item_id"] not in done]
     recs = {r["item"]["item_id"]: r for r in sweep.select_items(entry, cfg["seed_base"])}
     mc = {**T.load_config(args.model_config)["model"], "experts": args.experts, "passes": MAX_PASSES,
           "device": args.device, "expert_cache_gib": args.cache_gib}
@@ -748,7 +792,10 @@ def collect(args) -> None:
     out.mkdir(parents=True, exist_ok=True)
     runcard.write(out / "runcard.json", kind="interp_pilot", passes=MAX_PASSES, seed=cfg["seed_base"],
                   config={"model": mc, "source": args.config, "entry": args.entry, "rung": args.rung,
-                          "counts": counts, "items": chosen})
+                          "counts": counts, "skip": args.skip, "items": chosen})
+    if args.pick_only:  # the run card alone: what patch and splice read
+        print(f"{len(chosen)} sheets picked -> {out / 'runcard.json'}")
+        return
     tok = AutoTokenizer.from_pretrained(mc["id"], revision=mc.get("revision"))
     model = T.load_model(mc).to(args.device).eval()
     meta, t0 = prompt.model_meta(), time.time()
@@ -780,6 +827,8 @@ def main() -> None:
     c.add_argument("--dtype", default=None, help="dense only")
     c.add_argument("--device", default="mps")
     c.add_argument("--cache-gib", type=float, default=2.0)
+    c.add_argument("--pick-only", action="store_true", help="write the run card (the sheets) and stop")
+    c.add_argument("--skip", default=None, help="a run card whose sheets to leave out")
     r = sub.add_parser("report")
     r.add_argument("--run", default="runs/interp_pilot")
     r.add_argument("--out", default="results/interp_pilot")
@@ -793,10 +842,14 @@ def main() -> None:
     q.add_argument("--cache-gib", type=float, default=None)
     s = sub.add_parser("splice")
     s.add_argument("--run", default="runs/interp_pilot", help="a collect run: its model and items")
-    s.add_argument("--patch", default="runs/interp_patch", help="a patch run: which sheets the swap moved")
+    s.add_argument("--patch", default="runs/interp_patch",
+                   help="a patch run: which sheets the swap moved. '' takes every sheet of --groups and "
+                        "keeps those whose whole swap moves log P by --min-effect")
+    s.add_argument("--groups", default="gain3,gain5", help="with --patch ''")
     s.add_argument("--out", default="runs/interp_splice")
     s.add_argument("--report-out", default="results/interp_pilot")
-    s.add_argument("--specs", default=",".join(SPLICES), help="splices, REGIONS[:SLOTS][@LAYERS] (splice_mask)")
+    s.add_argument("--specs", default=",".join(SPLICES),
+                   help="splices, REGIONS[:SLOTS][@LAYERS] (splice_mask), or head swaps, h:LAYER.HEAD+... (head_mask)")
     s.add_argument("--passes", type=int, default=3, choices=[2, 3])
     s.add_argument("--min-effect", type=float, default=2.0)
     s.add_argument("--batch", type=int, default=4, help="8 took the 32 GB Mac under its memory floor")
