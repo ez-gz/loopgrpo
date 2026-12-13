@@ -1,0 +1,49 @@
+guarded: needs 34% of 64 GiB available, 88% is
+[transformers] Unknown quantization type, got modelopt - supported types are: ['awq', 'bitsandbytes_4bit', 'bitsandbytes_8bit', 'gptq', 'aqlm', 'quanto', 'quark', 'fouroversix', 'fp_quant', 'eetq', 'higgs', 'hqq', 'compressed-tensors', 'fbgemm_fp8', 'torchao', 'bitnet', 'vptq', 'spqr', 'fp8', 'gguf', 'nvfp4', 'mxfp8', 'auto-round', 'mxfp4', 'metal', 'sinq', 'gemma']. Hence, we will skip the quantization. To remove the warning, you can delete the quantization_config attribute in config.json
+Loading weights:   0%|          | 0/1067 [00:00<?, ?it/s]Loading weights: 100%|██████████| 1067/1067 [00:00<00:00, 14576.74it/s]
+[transformers] [1mInkling2LoopForConditionalGeneration LOAD REPORT[0m from: thinkingmachines/TML-d24-varloop-research
+Key                                                           | Status     |  | 
+--------------------------------------------------------------+------------+--+-
+model.language_model.layers.{0...23}.mlp.experts.gate_up_proj | UNEXPECTED |  | 
+model.language_model.layers.{0...23}.mlp.experts.down_proj    | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+experts memory-mapped, packed: 14.6 GiB; cache for unpacked experts: 0.0 GiB
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+1/39 gain3 fault 4 -> 1: none f -0.03 g -10.47; all f -8.26 g -0.05; all@b1 f -5.95 g -0.26; all@0+1+2 f -2.38 g -4.63; 258 s
+2/39 gain3 fault 4 -> 1: none f -0.07 g -7.56; all f -4.38 g -3.79; all@b1 f -1.02 g -7.92; all@0+1+2 f -0.19 g -7.86; 513 s
+3/39 gain3 fault 5 -> 1: none f -0.28 g -9.46; all f -11.20 g -0.08; all@b1 f -6.27 g -3.24; all@0+1+2 f -0.88 g -9.12; 771 s
+4/39 gain3 fault 6 -> 1: none f -0.59 g -8.20; all f -10.65 g -0.10; all@b1 f -8.20 g -0.56; all@0+1+2 f -6.55 g -4.31; 1031 s
+5/39 gain3 fault 3 -> 6: none f -0.27 g -4.88; all f -9.30 g -0.15; all@b1 f -9.38 g -0.14; all@0+1+2 f -3.63 g -0.53; 1289 s
+7/39 gain3 fault 5 -> 1: none f -0.12 g -6.37; all f -5.62 g -2.70; all@b1 f -0.51 g -4.15; all@0+1+2 f -0.04 g -7.02; 1546 s
+8/39 gain3 fault 5 -> 1: none f -0.15 g -7.32; all f -7.96 g -0.06; all@b1 f -2.43 g -1.46; all@0+1+2 f -0.30 g -4.53; 1800 s
+9/39 gain5 fault 5 -> 1: none f -7.65 g -9.45; all f -8.33 g -7.82; all@b1 f -8.34 g -8.34; all@0+1+2 f -8.37 g -8.11; 2058 s
+10/39 gain5 fault 3 -> 6: none f -5.66 g -4.98; all f -8.97 g -0.12; all@b1 f -8.62 g -0.15; all@0+1+2 f -6.85 g -2.94; 2316 s
+12/39 gain3 fault 5 -> 1: none f -0.19 g -11.67; all f -10.36 g -0.03; all@b1 f -10.00 g -0.06; all@0+1+2 f -8.59 g -0.42; 2575 s
+13/39 gain3 fault 4 -> 1: none f -0.50 g -8.05; all f -8.36 g -6.54; all@b1 f -6.73 g -6.21; all@0+1+2 f -5.20 g -6.63; 2832 s
+14/39 gain3 fault 4 -> 1: none f -0.10 g -7.47; all f -7.70 g -0.62; all@b1 f -5.46 g -2.53; all@0+1+2 f -0.41 g -6.89; 3086 s
+15/39 gain3 fault 3 -> 6: none f -0.15 g -8.56; all f -8.31 g -4.03; all@b1 f -5.73 g -4.83; all@0+1+2 f -0.24 g -8.24; 3344 s
+17/39 gain3 fault 3 -> 6: none f -0.21 g -6.19; all f -13.16 g -0.00; all@b1 f -12.31 g -0.01; all@0+1+2 f -11.83 g -0.02; 3601 s
+19/39 gain3 fault 5 -> 1: none f -0.03 g -9.51; all f -13.07 g -0.01; all@b1 f -10.77 g -0.14; all@0+1+2 f -8.38 g -0.45; 3867 s
+20/39 gain5 fault 4 -> 1: none f -1.24 g -5.36; all f -10.02 g -0.01; all@b1 f -8.74 g -0.03; all@0+1+2 f -7.45 g -0.07; 4135 s
+21/39 gain3 fault 4 -> 1: none f -0.16 g -5.16; all f -9.57 g -0.04; all@b1 f -8.45 g -0.06; all@0+1+2 f -6.45 g -0.16; 4396 s
+22/39 gain3 fault 4 -> 1: none f -0.04 g -8.59; all f -9.00 g -0.02; all@b1 f -7.53 g -0.02; all@0+1+2 f -5.64 g -0.06; 4660 s
+23/39 gain3 fault 3 -> 6: none f -0.15 g -10.65; all f -14.44 g -0.00; all@b1 f -13.67 g -0.00; all@0+1+2 f -12.59 g -0.01; 4923 s
+24/39 gain3 fault 5 -> 1: none f -0.05 g -10.99; all f -2.37 g -7.68; all@b1 f -0.73 g -8.06; all@0+1+2 f -0.16 g -9.67; 5182 s
+25/39 gain3 fault 3 -> 6: none f -0.01 g -11.41; all f -13.94 g -0.04; all@b1 f -9.53 g -0.22; all@0+1+2 f -0.03 g -7.95; 5435 s
+26/39 gain3 fault 5 -> 1: none f -0.85 g -6.30; all f -9.44 g -0.09; all@b1 f -8.80 g -0.22; all@0+1+2 f -7.47 g -0.84; 5705 s
+27/39 gain3 fault 3 -> 6: none f -0.24 g -8.56; all f -9.80 g -0.19; all@b1 f -9.64 g -0.41; all@0+1+2 f -9.18 g -0.28; 5972 s
+28/39 gain3 fault 6 -> 1: none f -4.08 g -5.32; all f -8.48 g -0.16; all@b1 f -6.47 g -1.71; all@0+1+2 f -5.84 g -3.25; 6235 s
+29/39 gain3 fault 5 -> 1: none f -0.68 g -5.44; all f -5.62 g -2.88; all@b1 f -5.71 g -2.98; all@0+1+2 f -1.91 g -4.13; 6494 s
+30/39 gain3 fault 3 -> 6: none f -0.60 g -5.88; all f -2.57 g -5.22; all@b1 f -2.07 g -5.95; all@0+1+2 f -3.15 g -5.76; 6761 s
+31/39 gain3 fault 3 -> 6: none f -0.13 g -8.62; all f -13.20 g -0.03; all@b1 f -11.98 g -0.05; all@0+1+2 f -4.85 g -2.14; 7027 s
+32/39 gain5 fault 5 -> 1: none f -4.45 g -6.38; all f -7.18 g -6.61; all@b1 f -6.74 g -5.60; all@0+1+2 f -6.82 g -5.12; 7291 s
+33/39 gain3 fault 5 -> 1: none f -1.48 g -4.47; all f -8.01 g -0.11; all@b1 f -6.08 g -0.84; all@0+1+2 f -5.53 g -1.77; 7549 s
+34/39 gain3 fault 5 -> 1: none f -0.16 g -8.01; all f -0.99 g -5.75; all@b1 f -0.45 g -7.27; all@0+1+2 f -0.19 g -7.95; 7810 s
+35/39 gain3 fault 6 -> 1: none f -0.09 g -8.88; all f -7.95 g -2.34; all@b1 f -7.92 g -3.45; all@0+1+2 f -1.22 g -4.62; 8072 s
+36/39 gain5 fault 6 -> 1: none f -4.17 g -4.75; all f -9.47 g -0.07; all@b1 f -7.61 g -0.23; all@0+1+2 f -7.74 g -0.21; 8331 s
+37/39 gain5 fault 6 -> 1: none f -2.23 g -6.88; all f -5.26 g -6.61; all@b1 f -4.76 g -7.04; all@0+1+2 f -3.46 g -6.94; 8596 s
+38/39 gain5 fault 6 -> 1: none f -2.13 g -9.16; all f -10.90 g -0.05; all@b1 f -8.68 g -0.25; all@0+1+2 f -7.92 g -0.45; 8861 s
+39/39 gain5 fault 5 -> 1: none f -6.34 g -3.41; all f -9.09 g -0.14; all@b1 f -8.41 g -0.23; all@0+1+2 f -8.61 g -0.24; 9126 s
+33 of 39 sheets spliced; tables in results/interp_pilot/splice_d075/splice*.csv
