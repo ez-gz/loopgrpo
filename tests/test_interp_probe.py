@@ -94,3 +94,21 @@ def test_probes_find_a_planted_line_and_not_noise():
     b = Q.behaviour_rows(results, t["scores"], loop)
     assert {(r["layer"], r["pass"]) for r in b} == {(layer, p) for layer in (1, 2, 3) for p in Q.RUNS}
     assert all(r["n_right"] + r["n_wrong"] == len(results) for r in b)
+
+
+def test_report_writes_its_tables_from_saved_sheets(tmp_path):
+    import argparse
+    import csv
+    import json
+    results, run = fake_results(n=30), tmp_path / "run"
+    run.mkdir()
+    for r in results:
+        torch.save(r, P._file(run, r["meta"]["item_id"]))
+    ids = [r["meta"]["item_id"] for r in results] + ["never_collected"]
+    (run / "runcard.json").write_text(json.dumps({"config": {"items": ids}}))
+    Q.report(argparse.Namespace(run=str(run), out=str(tmp_path / "out")))
+    summary = json.loads((tmp_path / "out" / "summary.json").read_text())
+    assert summary["sheets"] == 30 and summary["of"] == 31 and summary["passes"] == 5
+    assert summary["best"]["line_which"]["line_which"] > 0.9
+    with open(tmp_path / "out" / "probes.csv") as f:
+        assert len(list(csv.DictReader(f))) == 14
