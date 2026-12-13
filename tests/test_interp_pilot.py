@@ -4,11 +4,12 @@ import csv
 import math
 from pathlib import Path
 
+import pytest
 import torch
 import yaml
 from test_prompt_step import looped
 
-from loopgrpo import env, prompt, sweep
+from loopgrpo import env, interp, prompt, sweep
 from loopgrpo import interp_pilot as P
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -167,6 +168,37 @@ def test_splice_regions_partition_the_tokens_and_a_batch_matches_the_patch_test(
         assert abs(res["none"][k] - whole["own3"][k]) < 1e-3 and abs(res["all"][k] - whole["p3"][k]) < 1e-3
         assert abs(res["twin"][k] - whole["twin3"][k]) < 1e-3
 
+
+
+def test_head_swaps_pick_heads_by_layer_and_batch_like_single_runs():
+    cfg = yaml.safe_load((ROOT / "configs/depth_map.yaml").read_text())
+    tok = CharTok()
+    rec = next({**r, "shots": []} for r in sweep.select_items(cfg["banks"][0], cfg["seed_base"])
+               if r["rung_key"].endswith("@d0.25") and (m := P.move_fault(r["item"]["problem"]))
+               and P.digit_token(tok, m["corrected"]) != P.digit_token(tok, r["item"]["answer"]))
+    model = looped(P.MAX_PASSES)
+    lm = interp.text_model(model)
+    loop = range(lm.config.loop_layer_index_start, lm.config.loop_layer_index_end)
+    first, last = loop[0], loop[-1]
+    d, n = lm.layers[first].self_attn.head_dim, lm.layers[first].self_attn.num_heads
+    m = P.head_mask(f"h:{first}.1+{last}.*", lm)
+    assert set(m) == {first, last} and m[last].all()
+    assert int(m[first].sum()) == d and m[first][d:2 * d].all()
+    assert set(P.head_mask("h:*", lm)) == set(loop)
+    for bad in (f"h:{loop.stop}.0", f"h:{first}.{n}"):
+        with pytest.raises(ValueError):
+            P.head_mask(bad, lm)
+
+    one, every = f"h:{first}.1", "h:*"
+    res = P.splice_one(model, tok, rec, prompt.model_meta(), "cpu", ["none", "all", one, every, "f"],
+                       passes=3, batch=4)
+    alone = P.splice_one(model, tok, rec, prompt.model_meta(), "cpu", ["none", one], passes=3, batch=1)
+    # The random tiny model barely carries the twin's difference to its output (the whole
+    # message swap moves lp_f by under 1e-4), so the tolerances are tight; the hook itself
+    # is tested on hidden states in tests/test_interp.py.
+    for k in ("lp_f", "lp_g"):  # a head swap's row in a batch with message splices is its own run
+        assert abs(res[one][k] - alone[one][k]) < 2e-6 and abs(res["none"][k] - alone["none"][k]) < 2e-6
+    assert abs(res[every]["lp_f"] - res["none"]["lp_f"]) > 2e-5  # the twin's heads reach the answer
 
 
 def test_splice_rows_give_the_share_of_the_whole_swap():

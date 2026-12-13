@@ -610,13 +610,40 @@ def splice_mask(spec: str, ctx: dict, n_loop: int):
     return mask, set(covered if covered is not None else (int(i) for i in layers.split("+")))
 
 
+def head_mask(spec: str, lm) -> dict:
+    """The heads a head swap takes from the twin: {layer: [heads * head_dim] bool}.
+
+    spec is h:LAYER.HEAD joined by +, LAYER the model's own layer number (a loop
+    layer, as in the attention tables) and HEAD a head or * for all of a layer's;
+    h:* is every head of every loop layer."""
+    import torch
+    loop = range(lm.config.loop_layer_index_start, lm.config.loop_layer_index_end)
+    body = spec.removeprefix("h:")
+    picks = [(la, "*") for la in loop] if body == "*" else [p.split(".") for p in body.split("+")]
+    on = {}
+    for la, h in picks:
+        if int(la) not in loop:
+            raise ValueError(f"head swap {spec!r}: layer {la} is not a loop layer")
+        attn = lm.layers[int(la)].self_attn
+        m = on.setdefault(int(la), torch.zeros(attn.num_heads, dtype=torch.bool))
+        if h == "*":
+            m[:] = True
+        elif int(h) in range(attn.num_heads):
+            m[int(h)] = True
+        else:
+            raise ValueError(f"head swap {spec!r}: layer {la} has {attn.num_heads} heads")
+    return {la: m.repeat_interleave(lm.layers[la].self_attn.head_dim) for la, m in on.items()}
+
+
 def splice_one(model, tok, rec: dict, meta, device: str, specs: list[str], passes: int = 3,
                batch: int = 8) -> dict | None:
     """The fault-moving twin's pass-`passes` messages, spliced into the sheet only
     where each spec says (`splice_mask`), the rest the sheet's own. Passes before
     are not patched, so the sheet's own messages are what the layer computes:
     each splice is a mask applied in the hook, and `batch` splices share one
-    forward. None when the twin cannot be built (`_twin`)."""
+    forward. A spec h:... instead swaps in the twin's pass-`passes` output of
+    some attention heads, at every token (`head_mask`). None when the twin
+    cannot be built (`_twin`)."""
     import torch
     ctx = _twin(tok, rec, meta, "move")
     if ctx is None:
@@ -624,17 +651,24 @@ def splice_one(model, tok, rec: dict, meta, device: str, specs: list[str], passe
     lm = interp.text_model(model)
     n_loop = lm.config.loop_layer_index_end - lm.config.loop_layer_index_start
     keys = {(i, passes) for i in range(n_loop)}
-    twin_out, messages = _runs(model, ctx, ctx["twin"]["ids"], passes, device, capture=keys)
-    masks = {s: splice_mask(s, ctx, n_loop) for s in specs}
+    heads = {s: head_mask(s, lm) for s in specs if s.startswith("h:")}
+    head_keys = {("heads", la, passes) for h in heads.values() for la in h}
+    twin_out, messages = _runs(model, ctx, ctx["twin"]["ids"], passes, device, capture=keys | head_keys)
+    masks = {s: (None, set()) if s in heads else splice_mask(s, ctx, n_loop) for s in specs}
+    off = torch.zeros(len(ctx["own"]["ids"]), len(MESSAGES), dtype=torch.bool)
     res = {"meta": ctx["meta"], "twin": twin_out[0]}
     for at in range(0, len(specs), batch):
         chunk = specs[at:at + batch]
         replace = {}
         for i, p in keys:
-            m = torch.stack([masks[s][0] if i in masks[s][1] else torch.zeros_like(masks[s][0])
-                             for s in chunk])[..., None]  # [rows, tokens, 4, 1]
+            m = torch.stack([masks[s][0] if i in masks[s][1] else off for s in chunk])[..., None]  # [rows, tokens, 4, 1]
             replace[(i, p)] = (lambda out, m=m, d=messages[(i, p)]:
                                torch.where(m.to(out.device), d.to(out.device, out.dtype), out))
+        for key in head_keys:
+            none = torch.zeros_like(next(h[key[1]] for h in heads.values() if key[1] in h))
+            m = torch.stack([heads.get(s, {}).get(key[1], none) for s in chunk])[:, None]  # [rows, 1, width]
+            replace[key] = (lambda x, m=m, d=messages[key]:
+                            torch.where(m.to(x.device), d.to(x.device, x.dtype), x))
         rows = _runs(model, ctx, ctx["own"]["ids"], passes, device, rows=len(chunk), replace=replace)[0]
         res |= dict(zip(chunk, rows, strict=True))
     del messages
@@ -814,7 +848,8 @@ def main() -> None:
     s.add_argument("--groups", default="gain3,gain5", help="with --patch ''")
     s.add_argument("--out", default="runs/interp_splice")
     s.add_argument("--report-out", default="results/interp_pilot")
-    s.add_argument("--specs", default=",".join(SPLICES), help="splices, REGIONS[:SLOTS][@LAYERS] (splice_mask)")
+    s.add_argument("--specs", default=",".join(SPLICES),
+                   help="splices, REGIONS[:SLOTS][@LAYERS] (splice_mask), or head swaps, h:LAYER.HEAD+... (head_mask)")
     s.add_argument("--passes", type=int, default=3, choices=[2, 3])
     s.add_argument("--min-effect", type=float, default=2.0)
     s.add_argument("--batch", type=int, default=4, help="8 took the 32 GB Mac under its memory floor")
