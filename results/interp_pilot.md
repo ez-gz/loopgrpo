@@ -10,13 +10,12 @@ experts packed, this 32 GB Mac's GPU). Free; no paid compute. Tables: `results/i
 - **Causal test.** Swapping in a twin sheet's inter-pass messages makes the sheet give the twin's
   answer and look at the twin's faulty line. A control twin that keeps the fault leaves the answer
   alone. So the messages, not the prompt, carry where the fault is.
-- **Splice.** That conclusion enters mostly through the V and MLP messages into loop layers 6–8;
-  Q and K can be left out (V and MLP alone carry 0.80 of the swap's effect). Layers 9–17 hold a
-  second copy on some sheets. On 34 eight-line sheets the V and MLP channel replicates (0.79), and
-  layers 9–17 matter as much as 6–8. It is spread over the prompt, not written at the faulty line. The
-  sheet keeps copies of its old answer in later layers and at both the question's and the sheet's
-  tokens, so a partial swap often moves nothing. The question's tokens move where the model looks
-  but rarely what it concludes (10 sheets, a lead).
+- **Splice.** That conclusion enters through the V and MLP messages into loop layers 6–11; Q and
+  K can be left out. V and MLP alone carry 0.79–0.87 of the swap's effect, on 43 six-line and 34
+  eight-line sheets. On six-line sheets layers 6–8 carry more than 9–17; on eight-line sheets the
+  two halves carry about the same, and many sheets hold a copy in each. It is spread over the
+  prompt, not written at the faulty line. The sheet keeps copies of its old answer in later layers
+  and at both the question's and the sheet's tokens, so a partial swap often moves nothing.
 - **Depth map (eval design).** The gain is concentrated on short multiplications.
 
 ## Setup
@@ -371,15 +370,54 @@ the 64 GB machine):
     - Everything but rest gives 0.57 (median 0.74) for f and 0.83 for g, as on six-line sheets
       (0.59 and 0.83).
 
-**What the splice says** (all three stages). The inter-pass channel that decides the answer:
+### Stage 4: 33 more six-line sheets (splice_d075)
+
+**The test** (tables `splice_d075/splice.csv`, `splice_d075/splice_items.csv`; added 2026-12-13; run on
+the 64 GB machine). Stage 3 left open whether the 8-line results differ from the pilot because of the
+rung or because the pilot had 10 sheets. This runs stage 3's splices on the six-line rung again, on new
+sheets.
+- **Sheets.** 39 gain sheets of the six-line noref rung (30 gain3, 9 gain5), the pilot's sheets left
+  out (`pick_d075_runcard.json`). 33 pass the 2-nat filter, with faults on lines 3–6. The f share covers
+  32 sheets and the g share 30.
+- **Baseline.** On 3 of the 33, the sheet's own messages already give the whole swap's top class.
+
+| splice, swap at pass 3 | 33 new six-line sheets: f share mean (median) | g share | top class | 34 eight-line sheets: f share | top class | 10 pilot six-line sheets: f share | top class |
+|---|---|---|---|---|---|---|---|
+| loop layers 6–11 | 0.74 (0.82) | 0.86 | 27 of 33 | 0.64 (0.82) | 28 of 34 | 0.70 (0.72) | 9 of 10 |
+| loop layers 6–8 | 0.46 (0.59) | 0.60 | 19 | 0.34 (0.31) | 14 | 0.45 (0.39) | 6 |
+| loop layers 9–17 | 0.38 (0.38) | 0.58 | 17 | 0.31 (0.22) | 16 | 0.23 (0.04) | 3 |
+| **V and MLP only** | **0.87 (0.94)** | **0.96** | **30** | **0.79 (0.87)** | **31** | **0.80 (0.89)** | **8** |
+| whole swap but MLP | 0.61 (0.74) | 0.73 | 25 | 0.53 (0.66) | 22 | 0.61 (0.75) | 8 |
+| whole swap but V | 0.73 (0.85) | 0.84 | 27 | 0.58 (0.75) | 23 | 0.74 (0.92) | 9 |
+| line f only | 0.22 (0.04) | 0.23 | 5 | 0.24 (0.08) | 7 | 0.23 (0.03) | 2 |
+| rest | 0.26 (0.17) | 0.44 | 14 | 0.12 (0.03) | 6 | 0.34 (0.46) | 3 |
+| everything but rest | 0.58 (0.72) | 0.83 | 23 | 0.56 (0.74) | 22 | 0.59 (0.85) | 6 |
+
+17. **The V and MLP channel holds on 77 sheets over two rungs.** On the new sheets V and MLP alone
+    give 0.87 (median 0.94), and the top class matches on 30 of 33. Line f alone gives 0.22: the line
+    is still not written at the faulty line.
+18. **Both rung and sample size were at work.**
+    - Layers 6–8 still lead on six-line sheets: 0.46 (median 0.59) against 0.38 for layers 9–17.
+      On eight-line sheets 6–8 falls to 0.34. That part is the rung.
+    - Layers 9–17 give 0.38 here, against 0.23 on the pilot's 10 sheets. The pilot undercounted the
+      second copy. That part is sample size.
+    - Per sheet (an f share of 0.5 or more carries the line; 32 sheets):
+      - 10 sheets have two copies, 6 only layers 6–8, 4 only layers 9–17;
+      - 12 have neither block alone; layers 6–11 reach 0.5 on 8 of them.
+      - On eight-line sheets the counts were 9, 5, 1 and 17.
+19. **The question's tokens matter less than the pilot showed.** Rest alone gives 0.26 (median 0.17)
+    here, between the pilot's 0.34 and the eight-line 0.12. Everything but rest gives 0.58, as on
+    both other sets.
+
+**What the splice says** (all four stages). The inter-pass channel that decides the answer:
 - is read in loop layers 6–11;
-  - on the 10 six-line sheets mostly by layers 6–8, with copies in 9–11 and 12–17 that matter
-    only once most of the rest is swapped;
+  - on 43 six-line sheets more by layers 6–8 (0.46 alone on the 33 new ones) than by 9–17 (0.38);
   - on 34 eight-line sheets about as much by layers 9–17 as by 6–8;
-- rides on the V and MLP messages (0.79–0.80 of the swap alone, on both rungs), while the Q and K
-  messages can be left out;
+  - many sheets hold a copy in each half, so swapping one half alone often moves nothing;
+- rides on the V and MLP messages (0.79–0.87 of the swap alone, on three sheet sets), while the Q
+  and K messages can be left out;
 - is spread over the prompt rather than written at the faulty line, on both rungs;
-  - it is held at both the question's and the sheet's tokens, on 8-line sheets mostly the sheet's.
+  - it is held at both the question's and the sheet's tokens, mostly the sheet's.
 
 Where the model looks moves with the question's tokens alone. What it concludes moves only once most
 copies are overwritten: 3 of the 10 sheets need all of layers 6–11 at every token at once.
@@ -397,14 +435,15 @@ copies are overwritten: 3 of the 10 sheets need all of layers 6–11 at every to
 ## What this does and does not show
 
 - **Small sample.** Stages A and C: 18 sheets, 12 of them gains, one rung. These are signatures to
-  test at scale (stage B), not effect sizes. The splice has since run on 34 eight-line gain sheets
-  (stage 3).
+  test at scale (stage B), not effect sizes. The splice has since run on 34 eight-line and 33 more
+  six-line gain sheets (stages 3 and 4).
 - **Attention is not use.**
   - The causal test shows the messages are used; no single head was ablated.
   - The splice narrows the channel to the V and MLP messages into loop layers 6–11, with copies
     in later layers and across the prompt. It tests what is enough plus a few complements. V and
     MLP together are close to enough on both rungs. Which half of the loop carries more differs
-    by rung: 6–8 on 10 six-line sheets, both halves equally on 34 eight-line sheets.
+    by rung: 6–8 on six-line sheets (0.46 against 0.38 on 33 new ones), both halves about equally
+    on 34 eight-line sheets.
 - **"Copies a line" is approximate.** It compares the predicted first-digits token with each line's
   result written without commas. Those tokens are the whole number for results under 1,000.
 - **No neuron view.** "Neuron by neuron" is not the unit used here.
@@ -449,11 +488,16 @@ copies are overwritten: 3 of the 10 sheets need all of layers 6–11 at every to
 - **Splice stage 2, done** (findings 10–13). Layers 6–8 and the V and MLP messages carry the
   line; copies elsewhere hold it against partial swaps.
 - **Splice stage 3, done** (findings 14–16). On 34 eight-line sheets the V and MLP channel
-  replicates; layers 9–17 matter as much as 6–8. The same splice on 39 more six-line sheets is
-  queued on the 64 GB machine (`interp_splice_d075`), to tell rung from sample size.
-- **Head ablation.** Resample-ablate layer 7 heads 1 and 17 and layer 17 heads 1, 2 and 8 at passes
-  2–3 on the gain sheets. If they carry the search, gain3 sheets should stay wrong. This is cheap on
-  the same 12 sheets.
+  replicates; layers 9–17 matter as much as 6–8.
+- **Splice stage 4, done** (findings 17–19). On 33 more six-line sheets, layers 6–8 still lead
+  (0.46 against 0.38), so the 8-line difference is partly the rung. The pilot's 10 sheets
+  undercounted the copy in layers 9–17 (0.23 there).
+- **Head swap, running on the 64 GB machine** (`interp_heads_d075`, `interp_heads2_d075`). The
+  splice now takes `h:LAYER.HEAD` specs: the twin's pass-3 output of chosen heads, at every token.
+  It swaps stage A's five heads (layer 7 heads 1 and 17, layer 17 heads 1, 2 and 8) on the 33
+  sheets of stage 4. The comparisons are two random sets of five heads in the same layers, every
+  head of layers 7 and 17, and every loop head. If the five carry the line, they should move the
+  answer far more than the random sets.
 - **Known gap.** `scripts/guarded.sh` cannot see swap thrash: `kern.memorystatus_level` read 35%
   while swap was 11.5 of 12.3 GB. Long real-model runs on this Mac need it otherwise idle. A batch
   of 8 rows of ~810 tokens took it under its 20% floor; batch 4 stays above 25%.
