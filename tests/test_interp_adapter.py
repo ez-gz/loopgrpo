@@ -38,6 +38,26 @@ def test_each_condition_runs_the_adapter_part_it_names(adapter):
             assert max(abs(s["lp"] - b["lp"]) for s, b in zip(got[name], got["base"], strict=True)) > 1e-4, name
 
 
+def test_sheets_of_different_lengths_batch_apart_and_keep_their_order(adapter):
+    """The Phase-3 recheck set mixes 3-line and 4-line sheets; a batch must not."""
+    import yaml
+    from test_interp_probe import ROOT
+
+    from loopgrpo import sweep
+    model, tok = looped(3).eval(), CharTok()
+    cfg = yaml.safe_load((ROOT / "configs/depth_map.yaml").read_text())
+    four = [{**r, "shots": []} for r in sweep.select_items(cfg["banks"][0], cfg["seed_base"])
+            if r["rung_key"].endswith("@d0.5")][:1]
+    recs = records(2)[:1] + four + records(2)[1:]
+    lays = [Q.prepare(tok, r, prompt.model_meta()) for r in recs]
+    assert len({len(x["read"]) for x in lays}) == 2
+    cond = A.conditions(model.config, ["whole"])["whole"]
+    together = A.run_condition(model, lays, adapter, cond, 3, "cpu", 0, batch=3)
+    alone = [A.run_condition(model, [x], adapter, cond, 3, "cpu", 0, batch=1)[0] for x in lays]
+    for t, a in zip(together, alone, strict=True):
+        assert math.isclose(t["lp"], a["lp"], abs_tol=1e-4)
+
+
 def test_report_rows_give_each_part_its_share_of_the_whole_adapter():
     def st(lp, greedy):
         return {"lp": lp, "greedy": greedy, "first_lp": lp}

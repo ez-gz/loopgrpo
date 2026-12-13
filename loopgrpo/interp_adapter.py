@@ -46,13 +46,21 @@ def conditions(config, names: list[str]) -> dict[str, tuple | None]:
 
 def run_condition(model, lays: list[dict], adapter, cond, passes: int, device: str, pad: int,
                   batch: int) -> list[dict]:
-    """Each sheet's answer stats under one condition, in batches of `batch`."""
+    """Each sheet's answer stats under one condition, in order, in batches of
+    `batch`. A batch holds sheets with the same number of lines: the recorder
+    reads the same positions in every row."""
     detach = packed_lora.attach(model, adapter, *cond) if cond is not None else (lambda: None)
     try:
-        out = []
-        for i in range(0, len(lays), batch):
-            _, stats = interp_probe.forward(model, lays[i:i + batch], passes, device, pad)
-            out += [{k: s[k] for k in STAT_KEYS} for s in stats]
+        out: list[dict] = [{}] * len(lays)
+        groups: dict[int, list[int]] = {}
+        for j, x in enumerate(lays):
+            groups.setdefault(len(x["read"]), []).append(j)
+        for idx in groups.values():
+            for i in range(0, len(idx), batch):
+                part = idx[i:i + batch]
+                _, stats = interp_probe.forward(model, [lays[j] for j in part], passes, device, pad)
+                for j, s in zip(part, stats, strict=True):
+                    out[j] = {k: s[k] for k in STAT_KEYS}
         return out
     finally:
         detach()
