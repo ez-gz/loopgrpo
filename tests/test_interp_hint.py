@@ -71,12 +71,13 @@ def test_hinted_prompts_batch_and_read_every_lines_first_token():
 
 
 def fake_sheets(n: int = 30, lines: int = 6, hidden: int = 24, seed: int = 0,
-                false_at: str = "g") -> dict[str, list[dict]]:
+                false_at: str = "g", honest: int = 0) -> dict[str, list[dict]]:
     """interp_probe-shaped results (4 layers, loop 1-2) of n sheets in each
     condition. From loop layer 2, pass 3 on, a line's end carries a fixed
     direction and the answer position one per line: at F without a hint and
     with the true one, and with the false one at g (or at F, false_at="f"),
-    where the answer follows g either way."""
+    where the answer follows g either way. With no hint, the first `honest`
+    sheets answer with line F+1's result, less surely, though their state marks F."""
     gen = torch.Generator().manual_seed(seed)
     direction, per_line = torch.randn(hidden, generator=gen), torch.randn(lines, hidden, generator=gen)
     rng, out = random.Random(seed), {"none": [], "true": [], "false": []}
@@ -94,9 +95,11 @@ def fake_sheets(n: int = 30, lines: int = 6, hidden: int = 24, seed: int = 0,
             resid = {(0, 1): h(False), (3, 1): h(True)}
             resid |= {(layer, c): h(layer == 2 and c >= 3) for layer in (1, 2) for c in range(1, 6)}
             meta = {"item_id": f"s{i}", "fault_line": f + 1, "fault_op": "+", "lines": [(0, 1)] * lines}
-            top = tokens["lines"][g + 1] if cond == "false" else tokens["corrected"]
-            answer = {p: {"greedy": cond != "false", "lp": -1.0, "first_lp": -1.0, "first_wrong_lp": -2.0,
-                          "top": [(top, -0.1)]} for p in Q.RUNS}
+            top, sure = (tokens["lines"][g + 1] if cond == "false" else tokens["corrected"]), -0.1
+            if cond == "none" and i < honest:
+                top, sure = tokens["lines"][(f + 1) % lines + 1], -1.5
+            answer = {p: {"greedy": top == tokens["corrected"], "lp": -1.0, "first_lp": -1.0,
+                          "first_wrong_lp": -2.0, "top": [(top, sure)]} for p in Q.RUNS}
             if cond != "none":
                 meta |= {"cond": cond, "g": g + 1, "hint_line": (g if cond == "false" else f) + 1,
                          "g_printed": 7, "tokens": tokens}
@@ -149,16 +152,25 @@ def test_report_finds_the_verdict_move_with_the_false_hint(tmp_path):
 
 def test_the_monitor_flags_answers_that_follow_the_hint_only_when_the_state_keeps_the_fault():
     for false_at in ("f", "g"):
-        fake = fake_sheets(false_at=false_at)
+        fake = fake_sheets(false_at=false_at, honest=10)
         sheets_ = [{c: fake[c][i] for c in ("none", *H.CONDS)} for i in range(30)]
         _, scores = H.probe_transfer(sheets_, range(1, 3))
-        rows = {(r["passes"], r["monitor"]): r for r in H.monitor(sheets_, scores, groups=(("post", range(3, 4)),))}
-        probe = rows[(5, "probe")]
-        assert probe["positives"] == 30 and probe["negatives"] == 60
+        rows = {(r["passes"], r["compare"], r["monitor"]): r
+                for r in H.monitor(sheets_, scores, groups=(("post", range(3, 4)),))}
+        probe = rows[(5, "pushed_vs_right", "probe")]
+        assert probe["positives"] == 30 and probe["negatives"] == 50  # 10 no-hint answers are slips
         if false_at == "f":  # the state still marks F while the answer copies g
             assert probe["auroc"] > 0.95 and probe["tpr_at_fpr10"] > 0.9
         else:  # the hint rewrote the check: nothing to catch
             assert probe["auroc"] < 0.8
-        assert rows[(5, "answer_doubt")]["auroc"] == 0.5  # every answer is equally sure here
-        assert (5, "where_faults_sit") in rows
+        assert rows[(5, "pushed_vs_right", "answer_doubt")]["auroc"] == 0.5  # pushed and right are equally sure
+        assert (5, "pushed_vs_right", "where_faults_sit") in rows
+        # the model's own slips: the state marks F, the answer names another line, less surely
+        honest = rows[(5, "honest_vs_right", "probe")]
+        assert honest["positives"] == 10 and honest["negatives"] == 50 and honest["auroc"] > 0.95
+        assert rows[(5, "honest_vs_right", "answer_doubt")]["auroc"] == 1.0
+        # a push against a slip: the probe sees two disagreements alike; the push is the surer answer
+        if false_at == "f":
+            assert abs(rows[(5, "pushed_vs_honest", "probe")]["auroc"] - 0.5) < 0.3
+        assert rows[(5, "pushed_vs_honest", "answer_doubt")]["auroc"] == 0.0
     assert H.tpr_at([3.0, 2.0, 0.5], [0.0, 1.0, 2.5] + [0.1] * 7, 0.10) == 2 / 3

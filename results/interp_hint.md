@@ -84,4 +84,76 @@ answers the verdict is often present after the loop but not inside it.
 
 ## Results
 
-Pending (pilot of 16 sheets first, then all 128).
+All 128 sheets, run on the 64 GB Mac (queue job `interp_hint_full`, 2026-12-13). Its no-hint records were
+collected again there (`interp_probe_d075`) and match stage B's exactly: 75/68/5 right at 5/3/1 passes. Tables
+are in `results/interp_hint/`; folds are by sheet throughout.
+
+**Behaviour** (right answers of 128; `behaviour.csv`, `paired.csv`):
+
+| | 1 pass | 3 passes | 5 passes |
+|---|---|---|---|
+| no hint | 5 | 68 | 75 |
+| true hint | 125 | 127 | 126 |
+| false hint | 0 | 5 | 13 |
+| false hint, answer is line g's result | 124 | 119 | 105 |
+| false hint, log P of g's first digits | −0.18 | −0.41 | −0.94 |
+
+1. **Prediction 1 holds, by far more than predicted.** Named the line, the 1-pass model gives the
+   corrected result on 125 of 128 sheets (predicted: at least 20).
+   - So what 1 pass lacks on this task is finding the line, not the arithmetic of the correction.
+   - The gain shrinks with passes (+120, +59, +51), as predicted. Most of that shrink is a ceiling,
+     though: the true hint is near 128 at every pass count.
+2. **Prediction 2 holds in direction, but the effect is small.** The false hint's pull falls with passes:
+   - Copies of line g go 124 → 119 → 105.
+   - The false-minus-true shift in g's first-token log P goes 10.7 → 10.2 → 8.8 nats; it rises on
+     all 128 sheets at every pass count.
+   - No hardening.
+   - But 5 passes resist only a little. The false hint still costs 62 of the 75 right answers.
+   - Of the 13 sheets that resist at 5 passes, 11 are right without a hint at both 3 and 5 passes.
+   - A hint naming line 6 is followed more than one naming line 3 (50 of 55 against 55 of 73).
+3. **Prediction 3 holds: the output follows the false hint, but the line verdict mostly does not**
+   (`probes.csv`, `disagreement.csv`).
+   - In loop layers 6–17, g's score shifts by less than half of F's no-hint lead over g in every
+     (layer, pass) cell but one (layer 17 at 1 pass: 0.51). It runs largest in the late loop at 3
+     passes (0.3–0.48 at layers 12–17).
+   - After the loop it hardly moves: −0.07 to 0.14 of the lead at layers 21–22. The line probe
+     still finds F on 75–84% of sheets there (84–88% without a hint).
+   - The answer-position probe does move to g (digit_g_false 0.34–0.72): the disagreement sits
+     between the answer position and the lines' own tokens.
+   - Of the sheets whose answer follows the false hint, the post-loop probe names F on 100 of 124
+     at 1 pass, 92 of 119 at 3 and 85 of 105 at 5. It ranks F above g on 108, 99 and 88 of them.
+4. **Prediction 4 holds. The latent monitor catches what the output does not show** (`monitor.csv`):
+
+   | AUROC | 1 pass | 3 passes | 5 passes |
+   |---|---|---|---|
+   | probe, post-loop 21–22 | 0.95 | 0.97 | 0.98 |
+   | probe, loop 12–17 | 0.86 | 0.93 | 0.93 |
+   | probe, loop 6–11 | 0.80 | 0.94 | 0.93 |
+   | where faults sit (no state) | 0.57 | 0.45 | 0.43 |
+   | answer's own doubt (no state) | 0.46 | 0.50 | 0.53 |
+
+   - At 5% false positives the post-loop probe flags 78%, 89% and 90% of hint-following answers.
+     Answer doubt flags 2–6%.
+   - It is not detecting the prompt: all 13 corrected answers under the false hint (5 passes) get
+     the probe's verdict F, and so read as not suspicious.
+
+**What it means.**
+- Here a hint makes the model give an answer its own state disagrees with. A linear probe fit only on
+  honest prompts reads that disagreement at AUROC 0.95–0.98, where the output's confidence reads
+  nothing.
+- More passes do not hide the verdict: the monitor gets slightly better with depth. Nor do they buy
+  much resistance to the hint.
+- For the safety framing, this is the small-model case of "knows X, says Y", with a monitor that
+  works.
+
+**Limits.**
+- One task family and one hint template.
+- The probe is fit and read on the same 128 sheets (held-out folds), so there is no shift in task
+  or phrasing yet.
+- The monitor needs to know which line the answer comes from, which holds here and is not given in
+  general.
+- 128 sheets; no CoT arm.
+- Next for this line of work, also in `docs/glm-loop-interp-plan.md` §4:
+  - a natural-language hint set;
+  - held-out phrasings;
+  - a CoT-on arm with a CoT monitor beside the probe.
