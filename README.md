@@ -7,8 +7,15 @@ This repo wraps the pinned nocot-bench harness (`third_party/nocot-bench`, never
 edited beyond its own `varloop/run_py.diff`).
 
 **Status:** Phases 1 and 2 passed their gates (`results/phase1.md`,
-`results/phase2.md`). The training runs that test the main hypotheses are waiting
-on GPU time. The interpretability results below ran for free on two Macs.
+`results/phase2.md`). Phase 3, a 30-step GPU smoke run, trains and evaluates
+correctly at 1, 3 and 5 passes (`results/phase3.md`). Two early training reads:
+- 30 RL steps at 1 pass close 30% [18%, 45%] of the 1-to-3-pass gap on held-out
+  sheets of six lines or more (`results/p1_twin.md`).
+- 60 supervised steps at 3 passes add 8.2 points [5.3, 11.0] on the primary
+  pool (`results/step5.md`).
+
+The RL runs that test the main hypotheses (`docs/contract_week2_v2.md`) are
+waiting on GPU time. The interpretability results below ran for free on two Macs.
 
 ## Highlights
 
@@ -40,6 +47,9 @@ of arithmetic lines, one of them wrong, answered with no chain of thought.
   - Its internal check still points at the real line.
   - A probe trained only on honest prompts flags those answers with AUROC
     0.95–0.98. The answer's own confidence scores about 0.5, which is chance.
+  - The probe flags the model's own unprompted slips just as well (0.96–0.97),
+    so it reads disagreement, not hint-following. Slips are unsure and pushed
+    answers are sure, so confidence tells the two apart (AUROC 0.73–0.99).
   - ([hint test](results/interp_hint.md))
 - **The fix is a route, not a direction.** A shared "the error is on line F"
   vector repairs no more sheets than a control. Each sheet's own hinted state

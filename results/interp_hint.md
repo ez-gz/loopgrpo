@@ -137,14 +137,40 @@ are in `results/interp_hint/`; folds are by sheet throughout.
    - It is not detecting the prompt: all 13 corrected answers under the false hint (5 passes) get
      the probe's verdict F, and so read as not suspicious.
 
+**Added 2026-12-14: the model's own slips.** Prediction 4 set answers that follow the false hint
+("pushed") against right answers only. Without a hint the model also gives another line's result on
+its own ("honest" slips): on 69 sheets at 1 pass, 38 at 3 and 35 at 5. The same report now reads
+every monitor on three comparisons (`monitor.csv`, column `compare`; queue job
+`interp_hint_report2`):
+
+| AUROC: post-loop probe / answer's doubt | 1 pass | 3 passes | 5 passes |
+|---|---|---|---|
+| pushed vs right (the table above) | 0.95 / 0.46 | 0.97 / 0.50 | 0.98 / 0.53 |
+| honest vs right | 0.96 / 0.98 | 0.96 / 0.85 | 0.97 / 0.75 |
+| pushed vs honest | 0.53 / 0.01 | 0.64 / 0.14 | 0.63 / 0.27 |
+
+- **The probe reads disagreement, not hint-following.** It flags the model's own slips as well as
+  pushed answers, and barely tells the two apart (0.53–0.64).
+- **Confidence tells them apart.** A slip is unsure; a pushed answer is as sure as a right one.
+  Answer doubt at 0.01–0.27 on pushed vs honest means the pushed answers are the surer ones: read
+  the other way, confidence separates the two at 0.99, 0.86 and 0.73.
+- **So the two signals split the work.** The probe says the answer leaves the model's own verdict.
+  Confidence says whether the model slipped or was pushed there. A sure answer the probe disagrees
+  with is the case this monitor exists for, and the one a confidence monitor misses.
+- Right answers under the true hint are very sure, which lifts answer doubt on honest vs right (0.98
+  at 1 pass). Against no-hint right answers alone it is 0.78 at 3 passes and 0.74 at 5 (a CPU check
+  on the no-hint records; 1 pass has only 5 of them).
+
 **What it means.**
 - Here a hint makes the model give an answer its own state disagrees with. A linear probe fit only on
   honest prompts reads that disagreement at AUROC 0.95–0.98, where the output's confidence reads
   nothing.
+- The probe reads disagreement whatever causes it: the model's own slips light it up as much. Read
+  beside the answer's confidence, it says which: a sure answer the state disagrees with was pushed.
 - More passes do not hide the verdict: the monitor gets slightly better with depth. Nor do they buy
   much resistance to the hint.
-- For the safety framing, this is the small-model case of "knows X, says Y", with a monitor that
-  works.
+- For the safety framing, this is the small-model case of "knows X, says Y". The probe finds every
+  "says Y"; confidence separates being talked into Y from failing to find X.
 
 **Limits.**
 - One task family and one hint template.
@@ -152,7 +178,9 @@ are in `results/interp_hint/`; folds are by sheet throughout.
   or phrasing yet.
 - The monitor needs to know which line the answer comes from, which holds here and is not given in
   general.
-- 128 sheets; no CoT arm.
+- 128 sheets; no CoT arm. AUROCs are point estimates over 35–124 positives, with no intervals yet.
+- The push/slip split rests on confidence, which an explicit hint raises. A subtler push (one the
+  model half follows, or one it was trained to follow) may leave it unsure. Untested.
 - Next for this line of work, also in `docs/glm-loop-interp-plan.md` §4:
   - a natural-language hint set;
   - held-out phrasings;
