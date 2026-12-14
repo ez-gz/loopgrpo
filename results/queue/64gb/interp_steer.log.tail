@@ -1,0 +1,95 @@
+guarded: needs 34% of 64 GiB available, 88% is
+[transformers] Unknown quantization type, got modelopt - supported types are: ['awq', 'bitsandbytes_4bit', 'bitsandbytes_8bit', 'gptq', 'aqlm', 'quanto', 'quark', 'fouroversix', 'fp_quant', 'eetq', 'higgs', 'hqq', 'compressed-tensors', 'fbgemm_fp8', 'torchao', 'bitnet', 'vptq', 'spqr', 'fp8', 'gguf', 'nvfp4', 'mxfp8', 'auto-round', 'mxfp4', 'metal', 'sinq', 'gemma']. Hence, we will skip the quantization. To remove the warning, you can delete the quantization_config attribute in config.json
+Loading weights:   0%|          | 0/1067 [00:00<?, ?it/s]Loading weights: 100%|██████████| 1067/1067 [00:00<00:00, 13973.64it/s]
+[transformers] [1mInkling2LoopForConditionalGeneration LOAD REPORT[0m from: thinkingmachines/TML-d24-varloop-research
+Key                                                           | Status     |  | 
+--------------------------------------------------------------+------------+--+-
+model.language_model.layers.{0...23}.mlp.experts.down_proj    | UNEXPECTED |  | 
+model.language_model.layers.{0...23}.mlp.experts.gate_up_proj | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+experts memory-mapped, packed: 14.6 GiB; cache for unpacked experts: 0.0 GiB
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+1/64 sheets; right: own@17 own@21; 82 s
+2/64 sheets; right: -; 162 s
+3/64 sheets; right: own@17 own@21; 241 s
+4/64 sheets; right: own@17 own@21; 321 s
+5/64 sheets; right: own@17 own@21; 401 s
+6/64 sheets; right: line@17 away@17 own@17 own@21; 482 s
+7/64 sheets; right: own@17 own@21; 561 s
+8/64 sheets; right: own@9 own@17; 642 s
+9/64 sheets; right: own@17 own@21; 720 s
+10/64 sheets; right: own@17 own@21; 800 s
+11/64 sheets; right: own@17 own@21; 878 s
+12/64 sheets; right: own@17 own@21; 959 s
+13/64 sheets; right: line@17 away@17 own@17 own@21; 1037 s
+14/64 sheets; right: none line@5 away@5 own@5 line@9 away@9 own@9 line@13 away@13 own@13 line@17 away@17 own@17 own@21; 1116 s
+15/64 sheets; right: own@17; 1196 s
+16/64 sheets; right: own@17 own@21; 1274 s
+17/64 sheets; right: own@17 own@21; 1351 s
+18/64 sheets; right: own@17 own@21; 1431 s
+19/64 sheets; right: own@17; 1509 s
+20/64 sheets; right: own@17 own@21; 1589 s
+21/64 sheets; right: own@17 own@21; 1667 s
+22/64 sheets; right: own@17 own@21; 1746 s
+23/64 sheets; right: own@17 own@21; 1824 s
+24/64 sheets; right: own@17 own@21; 1901 s
+25/64 sheets; right: -; 1981 s
+26/64 sheets; right: own@17 own@21; 2063 s
+27/64 sheets; right: -; 2144 s
+28/64 sheets; right: own@21; 2225 s
+29/64 sheets; right: line@13 own@13 line@17 own@17 own@21; 2308 s
+30/64 sheets; right: own@17 own@21; 2389 s
+31/64 sheets; right: own@17; 2470 s
+32/64 sheets; right: own@17; 2550 s
+33/64 sheets; right: own@17 own@21; 2633 s
+34/64 sheets; right: -; 2714 s
+35/64 sheets; right: own@17 own@21; 2792 s
+36/64 sheets; right: own@17 own@21; 2870 s
+37/64 sheets; right: own@17 own@21; 2933 s
+38/64 sheets; right: -; 3005 s
+39/64 sheets; right: own@17 own@21; 3084 s
+40/64 sheets; right: own@17 own@21; 3165 s
+41/64 sheets; right: own@17; 3247 s
+42/64 sheets; right: own@17; 3327 s
+43/64 sheets; right: -; 3406 s
+44/64 sheets; right: own@21; 3486 s
+45/64 sheets; right: own@17 own@21; 3566 s
+46/64 sheets; right: own@17 own@21; 3647 s
+47/64 sheets; right: own@17 own@21; 3727 s
+48/64 sheets; right: own@21; 3805 s
+49/64 sheets; right: -; 3884 s
+50/64 sheets; right: own@17 own@21; 3963 s
+51/64 sheets; right: own@17 own@21; 4042 s
+52/64 sheets; right: own@17 own@21; 4120 s
+53/64 sheets; right: own@17; 4199 s
+54/64 sheets; right: -; 4280 s
+55/64 sheets; right: own@17 own@21; 4361 s
+56/64 sheets; right: away@17 own@17 own@21; 4442 s
+57/64 sheets; right: -; 4524 s
+58/64 sheets; right: own@17 own@21; 4604 s
+59/64 sheets; right: own@17 own@21; 4685 s
+60/64 sheets; right: own@17 own@21; 4763 s
+61/64 sheets; right: own@17 own@21; 4842 s
+62/64 sheets; right: own@17 own@21; 4926 s
+63/64 sheets; right: own@17 own@21; 5007 s
+64/64 sheets; right: own@17 own@21; 5087 s
+64 sheets steered
+{"sheets": 64, "none_agrees_with_saved": 63, "none_lp_gap_max": 1.8050284385681152, "true_hint_right_at_1": 62, "groups": {"never": 26, "looped": 38}}
+    none: right 1/64, first 1, d_lp +0.00, d_first +0.00, top corrected/g/copy 1/17/24
+  line@5: right 1/64, first 1, d_lp +0.01, d_first +0.01, top corrected/g/copy 1/18/23
+  away@5: right 1/64, first 1, d_lp -0.01, d_first -0.01, top corrected/g/copy 1/18/23
+   own@5: right 1/64, first 1, d_lp +0.01, d_first +0.01, top corrected/g/copy 1/18/24
+  line@9: right 1/64, first 1, d_lp +0.09, d_first +0.08, top corrected/g/copy 1/17/23
+  away@9: right 1/64, first 1, d_lp -0.03, d_first -0.03, top corrected/g/copy 1/18/23
+   own@9: right 2/64, first 2, d_lp +0.18, d_first +0.18, top corrected/g/copy 2/16/25
+ line@13: right 2/64, first 2, d_lp +0.20, d_first +0.18, top corrected/g/copy 2/15/24
+ away@13: right 1/64, first 1, d_lp +0.09, d_first +0.07, top corrected/g/copy 1/19/21
+  own@13: right 2/64, first 2, d_lp +0.27, d_first +0.23, top corrected/g/copy 2/14/24
+ line@17: right 4/64, first 4, d_lp +0.45, d_first +0.45, top corrected/g/copy 4/5/17
+ away@17: right 4/64, first 4, d_lp +0.01, d_first +0.00, top corrected/g/copy 4/20/9
+  own@17: right 52/64, first 54, d_lp +5.84, d_first +5.60, top corrected/g/copy 54/0/7
+ line@21: right 0/64, first 0, d_lp -0.29, d_first -0.29, top corrected/g/copy 0/12/23
+ away@21: right 0/64, first 0, d_lp -0.40, d_first -0.40, top corrected/g/copy 0/16/23
+  own@21: right 47/64, first 52, d_lp +5.62, d_first +5.58, top corrected/g/copy 52/0/9
