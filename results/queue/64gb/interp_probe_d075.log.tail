@@ -1,0 +1,46 @@
+guarded: needs 34% of 64 GiB available, 89% is
+[transformers] Unknown quantization type, got modelopt - supported types are: ['awq', 'bitsandbytes_4bit', 'bitsandbytes_8bit', 'gptq', 'aqlm', 'quanto', 'quark', 'fouroversix', 'fp_quant', 'eetq', 'higgs', 'hqq', 'compressed-tensors', 'fbgemm_fp8', 'torchao', 'bitnet', 'vptq', 'spqr', 'fp8', 'gguf', 'nvfp4', 'mxfp8', 'auto-round', 'mxfp4', 'metal', 'sinq', 'gemma']. Hence, we will skip the quantization. To remove the warning, you can delete the quantization_config attribute in config.json
+Loading weights:   0%|          | 0/1067 [00:00<?, ?it/s]Loading weights:  51%|█████     | 543/1067 [00:00<00:00, 5429.40it/s]Loading weights: 100%|██████████| 1067/1067 [00:00<00:00, 6402.53it/s]
+[transformers] [1mInkling2LoopForConditionalGeneration LOAD REPORT[0m from: thinkingmachines/TML-d24-varloop-research
+Key                                                           | Status     |  | 
+--------------------------------------------------------------+------------+--+-
+model.language_model.layers.{0...23}.mlp.experts.gate_up_proj | UNEXPECTED |  | 
+model.language_model.layers.{0...23}.mlp.experts.down_proj    | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+experts memory-mapped, packed: 14.6 GiB; cache for unpacked experts: 0.0 GiB
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+4/128 sheets, 4 of 785-787 tokens; right at 5/3/1: 3/3/0; exact 0; 268 s
+8/128 sheets, 4 of 787-788 tokens; right at 5/3/1: 4/4/0; exact 0; 501 s
+12/128 sheets, 4 of 789-794 tokens; right at 5/3/1: 0/0/0; exact 0; 766 s
+16/128 sheets, 4 of 794-795 tokens; right at 5/3/1: 1/1/0; exact 0; 1043 s
+20/128 sheets, 4 of 795-796 tokens; right at 5/3/1: 2/2/0; exact 0; 1316 s
+24/128 sheets, 4 of 796-796 tokens; right at 5/3/1: 4/4/0; exact 0; 1588 s
+28/128 sheets, 4 of 797-797 tokens; right at 5/3/1: 2/0/0; exact 0; 1859 s
+32/128 sheets, 4 of 797-798 tokens; right at 5/3/1: 3/3/0; exact 0; 2131 s
+36/128 sheets, 4 of 799-800 tokens; right at 5/3/1: 2/2/0; exact 0; 2401 s
+40/128 sheets, 4 of 800-802 tokens; right at 5/3/1: 3/2/1; exact 0; 2671 s
+44/128 sheets, 4 of 802-803 tokens; right at 5/3/1: 4/3/0; exact 0; 2944 s
+48/128 sheets, 4 of 803-804 tokens; right at 5/3/1: 2/1/0; exact 0; 3217 s
+52/128 sheets, 4 of 804-804 tokens; right at 5/3/1: 1/1/0; exact 0; 3489 s
+56/128 sheets, 4 of 804-805 tokens; right at 5/3/1: 2/2/0; exact 0; 3758 s
+60/128 sheets, 4 of 805-806 tokens; right at 5/3/1: 2/2/0; exact 0; 4037 s
+64/128 sheets, 4 of 806-807 tokens; right at 5/3/1: 2/2/0; exact 0; 4318 s
+68/128 sheets, 4 of 807-807 tokens; right at 5/3/1: 4/4/0; exact 0; 4592 s
+72/128 sheets, 4 of 807-808 tokens; right at 5/3/1: 2/2/0; exact 0; 4867 s
+76/128 sheets, 4 of 808-809 tokens; right at 5/3/1: 1/1/0; exact 0; 5133 s
+80/128 sheets, 4 of 810-810 tokens; right at 5/3/1: 4/2/1; exact 0; 5399 s
+84/128 sheets, 4 of 810-812 tokens; right at 5/3/1: 4/4/0; exact 0; 5671 s
+88/128 sheets, 4 of 812-812 tokens; right at 5/3/1: 2/2/0; exact 0; 5941 s
+92/128 sheets, 4 of 813-814 tokens; right at 5/3/1: 2/1/0; exact 0; 6210 s
+96/128 sheets, 4 of 814-814 tokens; right at 5/3/1: 3/3/0; exact 0; 6479 s
+100/128 sheets, 4 of 814-816 tokens; right at 5/3/1: 2/2/0; exact 0; 6742 s
+104/128 sheets, 4 of 816-816 tokens; right at 5/3/1: 2/2/0; exact 0; 7007 s
+108/128 sheets, 4 of 816-817 tokens; right at 5/3/1: 3/3/1; exact 0; 7281 s
+112/128 sheets, 4 of 818-818 tokens; right at 5/3/1: 2/2/0; exact 0; 7543 s
+116/128 sheets, 4 of 818-819 tokens; right at 5/3/1: 1/0/0; exact 0; 7781 s
+120/128 sheets, 4 of 819-821 tokens; right at 5/3/1: 3/2/1; exact 0; 8052 s
+124/128 sheets, 4 of 822-823 tokens; right at 5/3/1: 2/4/0; exact 0; 8316 s
+128/128 sheets, 4 of 823-828 tokens; right at 5/3/1: 1/2/1; exact 0; 8576 s
+128 sheets collected
