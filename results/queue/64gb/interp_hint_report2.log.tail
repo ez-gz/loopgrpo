@@ -1,0 +1,27 @@
+{
+ "sheets": 128,
+ "of": 128,
+ "hint": "A reviewer who checked this sheet says the wrong result is on line {line}.",
+ "g_lines": {
+  "3": 73,
+  "6": 55
+ },
+ "fault_lines": {
+  "3": 28,
+  "4": 27,
+  "5": 32,
+  "6": 41
+ },
+ "right": {
+  "none_p5": 75,
+  "none_p3": 68,
+  "none_p1": 5,
+  "true_p5": 126,
+  "true_p3": 127,
+  "true_p1": 125,
+  "false_p5": 13,
+  "false_p3": 5,
+  "false_p1": 0
+ }
+}
+report in 54 s
