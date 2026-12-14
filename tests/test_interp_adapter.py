@@ -76,3 +76,34 @@ def test_report_rows_give_each_part_its_share_of_the_whole_adapter():
     agree = {r["condition"]: r for r in A.agreement(res)}
     assert agree["base"]["agree"] == 3 and agree["whole"] == {"condition": "whole", "gpu_arm": "a1", "sheets": 3,
                                                               "agree": 3, "mac_right": 2, "gpu_right": 2}
+
+
+def test_head_swaps_feed_the_adapters_term_and_do_not_bypass_it(adapter):
+    """With an adapter on (packed_lora), swapping in a donor's heads at (layer,
+    pass) gives that layer's output projection exactly the donor's output there,
+    low-rank term included; and the term is there to feed (it moves that output)."""
+    import torch
+    from test_interp import ids, record
+
+    from loopgrpo import interp, packed_lora
+
+    model = looped(3).eval()
+    o = interp.text_model(model).layers[10].self_attn.o_proj.linear
+    key = ("heads", 10, 2)
+
+    def outputs(x, **kw):
+        got = []
+        h = o.register_forward_hook(lambda m, a, out: got.append(out.detach().clone()))
+        rec, _ = record(model, x, **kw)
+        h.remove()
+        return rec, got  # one per pass
+
+    _, base = outputs(ids(5))
+    detach = packed_lora.attach(model, adapter)
+    donor, donor_out = outputs(ids(5), capture={key})
+    _, swapped = outputs(ids(6), replace={key: donor.messages[key]})
+    assert torch.allclose(swapped[1], donor_out[1], atol=1e-6)
+    assert not torch.allclose(base[1], donor_out[1], atol=1e-4)
+    detach()
+    _, again = outputs(ids(5))
+    assert torch.equal(again[1], base[1])
