@@ -134,6 +134,33 @@ digits over the faulty line's printed ones. Spearman is 0.54–0.70 at 3 and 5 p
    - So what separates right from wrong is the loop's own verdict, not whether the model can check a line. The sharp post-loop verdict is never fed back.
    - This is finding 2 with a wider gap: the longer the sheet, the more the loop's verdict is the bottleneck.
 
+## Across pass counts (added 2026-12-14)
+
+Does a probe fit at one pass count read another? `scripts/interp_cross_pass.py` (CPU, this
+section's 128 six-line records; `results/interp_probe/cross_pass.csv`) fits the line probe at one
+pass count and reads each held-out sheet at every pass count. "Found" is the share of sheets whose
+top-scoring line is the faulty one; line number alone gives 0.32.
+
+| Layer | Fit at | Read at 5 | Read at 3 | Read at 1 |
+|---|---|---:|---:|---:|
+| 21 (post-loop) | 5 | **0.88** | 0.84 | 0.76 |
+| | 3 | 0.84 | **0.80** | 0.82 |
+| | 1 | 0.82 | 0.80 | **0.87** |
+| 17 (loop end) | 5 | **0.73** | 0.70 | 0.57 |
+| | 3 | 0.76 | **0.70** | 0.55 |
+| | 1 | 0.66 | 0.66 | **0.62** |
+
+- **3 and 5 passes share one code.** A probe fit at one reads the other within 0.04 of a probe fit
+  there, at every layer here, in the loop and after it.
+- **1 pass is partly its own.** Between 1 pass and 3 or 5, a probe loses 0.05–0.15 against one fit
+  at the pass count it reads, at every layer here (layer 13 up to 0.14, layer 22 up to 0.15).
+- **After the loop the transfer still works.** Every post-loop read stays at 0.71 or more, against
+  0.32 from line number alone; inside the loop, reads of the 1-pass state fall to 0.48–0.57.
+- **For monitors:** a post-loop probe fit at one pass count can watch a model run at another, at
+  some cost; fit it at the pass count it will watch when that is possible. For GLM-5.4's 1-pass
+  ablation (`docs/glm-loop-interp-plan.md`), expect a probe fit on the 2-pass model to read it, with
+  a loss to measure there.
+
 ## What this does and does not show
 
 - **A probe shows information, not use.** The patch and splice tests (`results/interp_pilot.md`)
