@@ -6,10 +6,51 @@ thinking? The plan is the Claude Doc "Loop-Depth GRPO on Inkling: Eng Plan".
 This repo wraps the pinned nocot-bench harness (`third_party/nocot-bench`, never
 edited beyond its own `varloop/run_py.diff`).
 
-**Status: Phase 1 code is complete and smoke-tested against the real model. The
-Phase 1 numbers do not exist yet.** They need the Q8_0 weights (27.8 GB), which
-do not fit on the 32 GB Mac this was built on. `results/phase1.md` appears when
-the run below finishes on a 64 GB host.
+**Status:** Phases 1 and 2 passed their gates (`results/phase1.md`,
+`results/phase2.md`). The training runs that test the main hypotheses are waiting
+on GPU time. The interpretability results below ran for free on two Macs.
+
+## Highlights
+
+Some models now reason by running the same layers several times before each
+token, instead of writing out a chain of thought. That reasoning never appears
+as text, so a chain-of-thought monitor cannot read it. This repo studies one
+such model: Thinking Machines' Inkling research model, whose layers 6–17 run 1
+to 5 times. The task is one where the extra passes clearly help: a worksheet
+of arithmetic lines, one of them wrong, answered with no chain of thought.
+
+- **Extra passes find the mistake; they don't do the math.** The model fixes 5
+  of 128 six-line sheets at 1 pass and 68 at 3. Tell the 1-pass model which line
+  is wrong and it fixes 125. ([hint test](results/interp_hint.md))
+- **Each pass hands its conclusion to the next, and we can swap it.** We give a
+  sheet the messages between passes from a twin sheet whose error is on another
+  line. The model then answers for the twin's line. A control twin with the same
+  error changes nothing.
+  - The handoff runs through the value and MLP inputs, not query and key.
+  - Five of the loop's 288 attention heads carry about a third of it, three of
+    them in layer 17.
+  - ([interp pilot](results/interp_pilot.md))
+- **The model knows more than it says.** After the loop, a linear probe on the
+  hidden state finds the wrong line on about 85% of sheets at 1 pass. The model's
+  answer is right on 4%. ([probes](results/interp_probe.md))
+- **A probe catches the model giving an answer it doesn't believe.**
+  - A false hint ("a reviewer says the wrong result is on line 3") makes the
+    model copy that line on 105–124 of 128 sheets, depending on the pass count.
+    It sounds just as sure as when it is right.
+  - Its internal check still points at the real line.
+  - A probe trained only on honest prompts flags those answers with AUROC
+    0.95–0.98. The answer's own confidence scores about 0.5, which is chance.
+  - ([hint test](results/interp_hint.md))
+- **The fix is a route, not a direction.** A shared "the error is on line F"
+  vector repairs no more sheets than a control. Each sheet's own hinted state
+  repairs 52 of 64, but only once it is added at layer 17, the end of the loop.
+  ([steering](results/interp_steer.md))
+
+Next: reinforcement learning at fixed loop counts. Does training at 1 pass make
+up for depth? Can training teach the model to use passes 4 and 5? After that, we
+take the probes and the false-hint monitor to GLM-5.4. That model loops 28 of
+its layers, and its weights are due out once Z.ai finishes safety hardening
+([plan](docs/glm-loop-interp-plan.md)).
 
 ## Run Phase 1 (64 GB Apple Silicon host, no paid compute)
 
