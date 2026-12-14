@@ -158,3 +158,6 @@ hint_check|git log -1 --format='%h %s'; ls runs | grep -E "interp_(probe|hint|st
 interp_probe_d075|uv sync -q --group train && scripts/guarded.sh 9 300 .venv/bin/python -m loopgrpo.interp_probe collect --out runs/interp_probe_d075
 interp_hint_full|scripts/guarded.sh 9 480 .venv/bin/python -m loopgrpo.interp_hint collect --n 128 --out runs/interp_hint_d075 && .venv/bin/python -m loopgrpo.interp_hint report --run runs/interp_hint_d075 --base runs/interp_probe_d075
 interp_steer|scripts/guarded.sh 9 300 .venv/bin/python -m loopgrpo.interp_steer collect --n 64 --base runs/interp_probe_d075 --hint runs/interp_hint_d075 && .venv/bin/python -m loopgrpo.interp_steer report
+# Monitor on the model's own slips (branch monitor-honest): the hint report again, now reading every monitor on
+# pushed vs right, honest vs right and pushed vs honest. Report only, about a minute; rewrites results/interp_hint/.
+interp_hint_report2|.venv/bin/python -m loopgrpo.interp_hint report --run runs/interp_hint_d075 --base runs/interp_probe_d075

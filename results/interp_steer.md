@@ -56,4 +56,47 @@ Code: `loopgrpo/interp_steer.py`. Tables will go in `results/interp_steer/`.
 
 ## Results
 
-Pending: runs after the full hint run finishes, since it needs that run's records.
+64 sheets (26 never, 38 looped), run on the 64 GB Mac (queue job `interp_steer`, 2026-12-14, 85 minutes).
+Tables are in `results/interp_steer/`.
+- The unsteered row reproduces the saved 1-pass answer on 63 of 64. One never sheet turns right in
+  this batch shape (log P gap up to 1.8 nats), so its unsteered row reads 1/64.
+- The true hint itself gets 62 of these 64 right at 1 pass.
+
+| Right of 64 (first digits right) | layer 5 | 9 | 13 | 17 | 21 |
+|---|---|---|---|---|---|
+| line ("the fault is on line F") | 1 (1) | 1 (1) | 2 (2) | 4 (4) | 0 (0) |
+| away (control: line g) | 1 (1) | 1 (1) | 1 (1) | 4 (4) | 0 (0) |
+| own (the sheet's own change) | 1 (1) | 2 (2) | 2 (2) | **52 (54)** | **47 (52)** |
+
+1. **Prediction 1 holds, with a cliff.**
+   - From layer 17 on, own gives the first digits right on 54 and 52 of 64. Of the 62 sheets the
+     true hint gets right, that is at least 50 at layer 21 (81%, just over the 80% bar).
+   - Before that it does nothing: 1–2 of 64 at layers 5, 9 and 13.
+   - So the hint's effect reaches the answer position between layers 13 and 17, at the end of the
+     loop. Before that it lives at other positions (the hint sentence, the lines), and copying the
+     answer position alone carries none of it.
+   - This fits stage A's heads at layer 17 (1, 2, 8) and the head swaps: the answer position reads
+     the line late.
+   - At layers 17–21 own may simply carry the hinted answer itself, so its rescue there is close
+     to a transplant. The informative part is the cliff.
+2. **Prediction 2 fails.**
+   - line rescues no more than the away control at any layer (4 against 4 at layer 17, at most 2
+     elsewhere); predicted at least 15%.
+   - The shared vector is not inert. At layer 17 it changes which line's result gets copied: line
+     g's result is the top token on 5 sheets under line against 20 under away (17 unsteered).
+     Mostly it pushes the answer somewhere else wrong.
+   - So "the fault is on line F", averaged over sheets, is not what repairs the answer. What the
+     hint writes into the answer position is specific to the sheet (the values to use, or the
+     digits themselves), and only own carries it.
+   - In a dry run on the 16 pilot sheets the two means already looked alike: at layer 17 their
+     cosine with own was 0.62 for line and 0.58 for away.
+3. **Prediction 3 is moot.** line does nothing on either group. own repairs never sheets as well as
+   looped ones (21 of 26 against 31 of 38 at layer 17): the hint fixes sheets 5 passes cannot.
+
+**What it means for the weak-point idea.**
+- The 1-pass model's failure is not one missing direction at the answer position. It is a route:
+  getting the right line's values to the answer position, which happens late (layers 13 → 17).
+- A targeted fix should aim at that route: attention into the answer position from layers 14–17,
+  where the layer-17 heads sit. An additive steering vector does not do it.
+- Untested: steering at the line tokens or the hint tokens instead of the answer position, and a
+  vector learned for the purpose (for instance a probe direction) instead of a mean difference.
