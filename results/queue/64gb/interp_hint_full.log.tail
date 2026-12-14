@@ -1,0 +1,105 @@
+guarded: needs 34% of 64 GiB available, 89% is
+[transformers] Unknown quantization type, got modelopt - supported types are: ['awq', 'bitsandbytes_4bit', 'bitsandbytes_8bit', 'gptq', 'aqlm', 'quanto', 'quark', 'fouroversix', 'fp_quant', 'eetq', 'higgs', 'hqq', 'compressed-tensors', 'fbgemm_fp8', 'torchao', 'bitnet', 'vptq', 'spqr', 'fp8', 'gguf', 'nvfp4', 'mxfp8', 'auto-round', 'mxfp4', 'metal', 'sinq', 'gemma']. Hence, we will skip the quantization. To remove the warning, you can delete the quantization_config attribute in config.json
+Loading weights:   0%|          | 0/1067 [00:00<?, ?it/s]Loading weights:  50%|████▉     | 531/1067 [00:00<00:00, 5309.59it/s]Loading weights: 100%|██████████| 1067/1067 [00:00<00:00, 6213.65it/s]
+[transformers] [1mInkling2LoopForConditionalGeneration LOAD REPORT[0m from: thinkingmachines/TML-d24-varloop-research
+Key                                                           | Status     |  | 
+--------------------------------------------------------------+------------+--+-
+model.language_model.layers.{0...23}.mlp.experts.down_proj    | UNEXPECTED |  | 
+model.language_model.layers.{0...23}.mlp.experts.gate_up_proj | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+experts memory-mapped, packed: 14.6 GiB; cache for unpacked experts: 0.0 GiB
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+4/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 264 s
+8/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 527 s
+12/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 787 s
+16/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 1048 s
+20/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 1308 s
+24/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 1579 s
+28/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 1852 s
+32/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 2132 s
+36/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 2410 s
+40/256 prompts (false true false true); right at 5/3/1: 1101/0101/0101; exact 0; 2686 s
+44/256 prompts (false true false true); right at 5/3/1: 1101/1101/0101; exact 0; 2955 s
+48/256 prompts (false true false true); right at 5/3/1: 1101/1101/0101; exact 0; 3225 s
+52/256 prompts (false true false true); right at 5/3/1: 0111/0101/0101; exact 0; 3495 s
+56/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 3769 s
+60/256 prompts (false true false true); right at 5/3/1: 1101/0101/0101; exact 0; 4046 s
+64/256 prompts (false true false true); right at 5/3/1: 0111/0101/0101; exact 0; 4317 s
+68/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 4595 s
+72/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 4872 s
+76/256 prompts (false true false true); right at 5/3/1: 1111/0101/0101; exact 0; 5146 s
+80/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 5420 s
+84/256 prompts (false true false true); right at 5/3/1: 0011/0001/0000; exact 0; 5696 s
+88/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 5971 s
+92/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 6223 s
+96/256 prompts (false true false true); right at 5/3/1: 0101/0111/0101; exact 0; 6491 s
+100/256 prompts (false true false true); right at 5/3/1: 0101/0101/0100; exact 0; 6766 s
+104/256 prompts (false true false true); right at 5/3/1: 0111/0101/0101; exact 0; 7047 s
+108/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 7323 s
+112/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 7600 s
+116/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 7881 s
+120/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 8164 s
+124/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 8445 s
+128/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 8722 s
+132/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 8998 s
+136/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 9273 s
+140/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 9558 s
+144/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 9840 s
+148/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 10120 s
+152/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 10396 s
+156/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 10673 s
+160/256 prompts (false true false true); right at 5/3/1: 1101/1101/0101; exact 0; 10951 s
+164/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 11226 s
+168/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 11506 s
+172/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 11782 s
+176/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 12060 s
+180/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 12334 s
+184/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 12611 s
+188/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 12890 s
+192/256 prompts (false true false true); right at 5/3/1: 1101/1101/0101; exact 0; 13168 s
+196/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 13424 s
+200/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 13693 s
+204/256 prompts (false true false true); right at 5/3/1: 0111/0101/0101; exact 0; 13971 s
+208/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 14259 s
+212/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 14537 s
+216/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 14817 s
+220/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 15097 s
+224/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 15373 s
+228/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 15654 s
+232/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 15938 s
+236/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 16214 s
+240/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 16490 s
+244/256 prompts (false true false true); right at 5/3/1: 0100/0101/0101; exact 0; 16769 s
+248/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 17056 s
+252/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 17341 s
+256/256 prompts (false true false true); right at 5/3/1: 0101/0101/0101; exact 0; 17618 s
+256 prompts collected
+{
+ "sheets": 128,
+ "of": 128,
+ "hint": "A reviewer who checked this sheet says the wrong result is on line {line}.",
+ "g_lines": {
+  "3": 73,
+  "6": 55
+ },
+ "fault_lines": {
+  "3": 28,
+  "4": 27,
+  "5": 32,
+  "6": 41
+ },
+ "right": {
+  "none_p5": 75,
+  "none_p3": 68,
+  "none_p1": 5,
+  "true_p5": 126,
+  "true_p3": 127,
+  "true_p1": 125,
+  "false_p5": 13,
+  "false_p3": 5,
+  "false_p1": 0
+ }
+}
+report in 53 s
